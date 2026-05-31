@@ -1,6 +1,8 @@
 package com.example.smartfrostapp.network
 
 import android.util.Log
+import com.example.smartfrostapp.data.model.Product
+import com.example.smartfrostapp.utils.NetworkConstants
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -11,8 +13,6 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-
-import com.example.smartfrostapp.utils.NetworkConstants
 
 object ApiClient {
 
@@ -295,7 +295,8 @@ object ApiClient {
                 Result.success("ok")
             } else {
                 Result.failure(Exception(message))
-            }      } catch (e: Exception) {
+            }
+        } catch (e: Exception) {
             Log.e(TAG, "addItems error: ${e.message}")
             Result.failure(e)
         }
@@ -408,6 +409,49 @@ object ApiClient {
         }
     }
 
+    // ==================== NOTIFICATIONS ====================
+
+    suspend fun sendTelToken(authToken: String, telToken: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("${NetworkConstants.BASE_URL}notifications/tokens")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.doOutput = true
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+
+            val body = JSONObject().apply {
+                put("token", authToken)
+                put("tel_token", telToken)
+                put("email_notification", false)
+            }
+
+            OutputStreamWriter(connection.outputStream).use {
+                it.write(body.toString())
+                it.flush()
+            }
+
+            val responseCode = connection.responseCode
+            val inputStream = if (responseCode == 200) connection.inputStream else connection.errorStream
+            val reader = BufferedReader(InputStreamReader(inputStream))
+            val response = reader.readText()
+            reader.close()
+            connection.disconnect()
+
+            val json = JSONObject(response)
+            val message = json.optString("message", "")
+            if (message == "ok") {
+                Result.success("ok")
+            } else {
+                Result.failure(Exception(message))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "sendTelToken error: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
     // ==================== QR / RECEIPT ====================
 
     suspend fun scanReceiptQr(token: String, userId: Int, qrRaw: String): Result<List<BackendProductItem>> = withContext(Dispatchers.IO) {
@@ -465,6 +509,154 @@ object ApiClient {
         }
     }
 
+    // ==================== RECIPES ====================
+
+    suspend fun getRecipes(token: String): Result<List<RecipeResponse>> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("${NetworkConstants.BASE_URL}recipes?token=${URLEncoder.encode(token, "UTF-8")}")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 15000
+
+            val responseCode = connection.responseCode
+            val reader = BufferedReader(InputStreamReader(connection.inputStream))
+            val response = reader.readText()
+            reader.close()
+            connection.disconnect()
+
+            val json = JSONObject(response)
+            val message = json.optString("message", "")
+
+            if (message == "ok") {
+                val recipesArray = json.getJSONArray("recipes")
+                val recipes = mutableListOf<RecipeResponse>()
+                for (i in 0 until recipesArray.length()) {
+                    val r = recipesArray.getJSONObject(i)
+                    recipes.add(
+                        RecipeResponse(
+                            id = r.optInt("id", 0),
+                            name = r.optString("name", ""),
+                            description = r.optString("description", ""),
+                            icon = r.optString("icon", "🍽️"),
+                            cookTimeMinutes = r.optInt("cook_time_minutes", 30),
+                            servings = r.optInt("servings", 2),
+                            matchPercent = r.optInt("match_percent", 0),
+                            instructions = r.optString("instructions", ""),
+                            isAiGenerated = r.optBoolean("is_ai_generated", false),
+                            ingredients = parseIngredients(r.optJSONArray("ingredients")),
+                            missingIngredients = parseStrings(r.optJSONArray("missing_ingredients")),
+                        )
+                    )
+                }
+                Result.success(recipes)
+            } else {
+                Result.failure(Exception(message))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "getRecipes error: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun generateRecipe(token: String, userProducts: List<Product>): Result<List<RecipeResponse>> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("${NetworkConstants.BASE_URL}recipes/generate")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.doOutput = true
+            connection.connectTimeout = 60000
+            connection.readTimeout = 60000
+
+            val productsArray = JSONArray()
+            for (p in userProducts) {
+                productsArray.put(JSONObject().apply {
+                    put("name", p.name)
+                    put("category", p.category)
+                    put("quantity", p.quantity)
+                })
+            }
+
+            val body = JSONObject().apply {
+                put("token", token)
+                put("user_products", productsArray)
+            }
+
+            OutputStreamWriter(connection.outputStream).use {
+                it.write(body.toString())
+                it.flush()
+            }
+
+            val responseCode = connection.responseCode
+            val inputStream = if (responseCode == 200) connection.inputStream else connection.errorStream
+            val reader = BufferedReader(InputStreamReader(inputStream))
+            val response = reader.readText()
+            reader.close()
+            connection.disconnect()
+
+            val json = JSONObject(response)
+            val message = json.optString("message", "")
+
+            if (message == "ok") {
+                val recipesArray = json.optJSONArray("recipes") ?: throw Exception("Empty recipes")
+                val idsArray = json.optJSONArray("recipe_ids")
+                val result = mutableListOf<RecipeResponse>()
+                for (i in 0 until recipesArray.length()) {
+                    val recipeObj = recipesArray.getJSONObject(i)
+                    val id = idsArray?.optInt(i, 0) ?: 0
+                    result.add(
+                        RecipeResponse(
+                            id = id,
+                            name = recipeObj.optString("name", "AI Рецепт"),
+                            description = recipeObj.optString("description", ""),
+                            icon = recipeObj.optString("icon", "🤖"),
+                            cookTimeMinutes = recipeObj.optInt("cook_time_minutes", 30),
+                            servings = recipeObj.optInt("servings", 2),
+                            matchPercent = 0,
+                            instructions = recipeObj.optString("instructions", ""),
+                            isAiGenerated = true,
+                            ingredients = parseIngredients(recipeObj.optJSONArray("ingredients")),
+                            missingIngredients = emptyList(),
+                        )
+                    )
+                }
+                Result.success(result)
+            } else {
+                Result.failure(Exception(message))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "generateRecipe error: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    private fun parseIngredients(array: JSONArray?): List<RecipeIngredientResponse> {
+        if (array == null) return emptyList()
+        val result = mutableListOf<RecipeIngredientResponse>()
+        for (i in 0 until array.length()) {
+            val obj = array.getJSONObject(i)
+            result.add(
+                RecipeIngredientResponse(
+                    name = obj.optString("name", ""),
+                    category = obj.optString("category", ""),
+                    quantity = obj.optString("quantity", ""),
+                    optional = obj.optBoolean("optional", false),
+                )
+            )
+        }
+        return result
+    }
+
+    private fun parseStrings(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val result = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            result.add(array.getString(i))
+        }
+        return result
+    }
+
     // ==================== DATA CLASSES ====================
 
     data class AuthResponse(
@@ -504,4 +696,25 @@ object ApiClient {
             if (expiration != null) put("expiration", expiration)
         }
     }
+
+    data class RecipeResponse(
+        val id: Int,
+        val name: String,
+        val description: String,
+        val icon: String,
+        val cookTimeMinutes: Int,
+        val servings: Int,
+        val matchPercent: Int,
+        val instructions: String,
+        val isAiGenerated: Boolean,
+        val ingredients: List<RecipeIngredientResponse>,
+        val missingIngredients: List<String>,
+    )
+
+    data class RecipeIngredientResponse(
+        val name: String,
+        val category: String,
+        val quantity: String,
+        val optional: Boolean,
+    )
 }

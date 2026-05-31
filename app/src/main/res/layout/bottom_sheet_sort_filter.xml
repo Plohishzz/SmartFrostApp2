@@ -42,48 +42,42 @@
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="По умолчанию"
+            android:text="По дате добавления"
             android:checked="true" />
-
-        <com.google.android.material.chip.Chip
-            android:id="@+id/chip_name"
-            style="@style/Widget.Material3.Chip.Filter"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="По имени" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_expiry"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="По сроку" />
+            android:text="По сроку годности" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_category"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="По категории" />
+            android:text="По категориям" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_expired"
             style="@style/Widget.Material3.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Просроченные" />
-    </com.google.android.material.chip.ChipGroup>
+            android:text="Только просроченные" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="16dp"
-        android:background="?attr/colorOutline" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chip_name"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="По алфавиту" />
+    </com.google.android.material.chip.ChipGroup>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
@@ -91,29 +85,17 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Фильтр по категориям"
-            android:textAppearance="@style/TextAppearance.Material3.TitleMedium" />
+            android:text="Направление"
+            android:textAppearance="@style/TextAppearance.Material3.BodyLarge" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_clear_filters"
-            style="@style/Widget.Material3.Button.TextButton"
+            android:id="@+id/btn_sort_direction"
+            style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Сбросить"
-            android:visibility="gone" />
+            android:layout_height="40dp"
+            android:text="↑ По возрастанию"
+            android:textAllCaps="false"
+            android:textSize="13sp" />
     </LinearLayout>
-
-    <HorizontalScrollView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:id="@+id/category_filter_container"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal" />
-    </HorizontalScrollView>
 
 </LinearLayout>

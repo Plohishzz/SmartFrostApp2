@@ -22,3 +22,22 @@ data class ProductTemplate(
     val defaultQuantity: String = "1",
     val defaultUnit: String = "шт"
 )
+
+data class Recipe(
+    val id: String,
+    val name: String,
+    val description: String,
+    val icon: String,
+    val cookTimeMinutes: Int,
+    val servings: Int,
+    val ingredients: List<RecipeIngredient>,
+    val instructions: String,
+    val isAiGenerated: Boolean = false
+)
+
+data class RecipeIngredient(
+    val name: String,
+    val category: String,
+    val quantity: String,
+    val optional: Boolean = false
+)

@@ -2,4 +2,32 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <color name="bg_main">#F5F5F5</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="primary_blue">#A8D4FF</color>
+    <color name="primary_blue_dark">#7CB8F0</color>
+    <color name="text_primary">#000000</color>
+    <color name="text_secondary">#888888</color>
+    <color name="text_hint">#AAAAAA</color>
+    <color name="input_bg">#F0F0F0</color>
+    <color name="chip_bg">#F0F0F0</color>
+    <color name="chip_selected">#A8D4FF</color>
+    <color name="badge_green_bg">#C8F7C5</color>
+    <color name="badge_green_text">#2E7D32</color>
+    <color name="badge_red_bg">#FFB3B3</color>
+    <color name="badge_red_text">#C62828</color>
+    <color name="badge_yellow_bg">#FFF9C4</color>
+    <color name="badge_yellow_text">#F57F17</color>
+    <color name="divider">#E0E0E0</color>
+    <color name="logout_red">#E53935</color>
+    <color name="link_blue">#64B5F6</color>
+    <color name="avatar_bg">#A8D4FF</color>
+    <color name="avatar_text">#FFFFFF</color>
+    <color name="scan_bg">#B0B0B0</color>
+    <color name="scan_chip_active">#A8D4FF</color>
+    <color name="scan_chip_inactive">#FFFFFF</color>
+    <color name="recipe_progress_green">#4CAF50</color>
+    <color name="recipe_progress_yellow">#FFC107</color>
+    <color name="recipe_progress_red">#F44336</color>
 </resources>

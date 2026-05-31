@@ -8,10 +8,10 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="PLACEHOLDER" />
-                  <option name="mobileSdkAppId" value="" />
-                  <option name="projectId" value="" />
-                  <option name="projectNumber" value="" />
+                  <option name="appId" value="com.example.smartfrostapp" />
+                  <option name="mobileSdkAppId" value="1:967886005090:android:0844f973fcba2243bac23b" />
+                  <option name="projectId" value="frostapp-3dc8a" />
+                  <option name="projectNumber" value="967886005090" />
                 </ConnectionSetting>
               </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />

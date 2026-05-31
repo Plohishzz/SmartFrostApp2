@@ -37,6 +37,7 @@ androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", 
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 google-mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "barcodeScanning" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging-ktx", version = "24.1.0" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

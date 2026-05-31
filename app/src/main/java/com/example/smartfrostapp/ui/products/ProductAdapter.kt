@@ -3,28 +3,65 @@ package com.example.smartfrostapp.ui.products
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.smartfrostapp.R
 import com.example.smartfrostapp.data.model.Product
+import com.example.smartfrostapp.databinding.ItemCategoryHeaderBinding
 import com.example.smartfrostapp.databinding.ItemProductBinding
 
+sealed class ProductListItem {
+    data class CategoryHeader(val name: String) : ProductListItem()
+    data class ProductItem(val product: Product) : ProductListItem()
+}
+
 class ProductAdapter(
-    private var products: List<Product>,
+    private var items: List<ProductListItem>,
     private val onUpdateClick: (Product) -> Unit,
     private val onDeleteClick: (Product) -> Unit,
     private val onEditClick: (Product) -> Unit
-) : RecyclerView.Adapter<ProductAdapter.ProductViewHolder>() {
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    class ProductViewHolder(val binding: ItemProductBinding) : RecyclerView.ViewHolder(binding.root)
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ProductViewHolder {
-        val binding = ItemProductBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return ProductViewHolder(binding)
+    companion object {
+        private const val TYPE_HEADER = 0
+        private const val TYPE_PRODUCT = 1
     }
 
-    override fun onBindViewHolder(holder: ProductViewHolder, position: Int) {
-        val product = products[position]
+    class HeaderViewHolder(val binding: ItemCategoryHeaderBinding) : RecyclerView.ViewHolder(binding.root)
+    class ProductViewHolder(val binding: ItemProductBinding) : RecyclerView.ViewHolder(binding.root)
+
+    override fun getItemViewType(position: Int): Int {
+        return when (items[position]) {
+            is ProductListItem.CategoryHeader -> TYPE_HEADER
+            is ProductListItem.ProductItem -> TYPE_PRODUCT
+        }
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        return when (viewType) {
+            TYPE_HEADER -> {
+                val binding = ItemCategoryHeaderBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+                HeaderViewHolder(binding)
+            }
+            else -> {
+                val binding = ItemProductBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+                ProductViewHolder(binding)
+            }
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val item = items[position]) {
+            is ProductListItem.CategoryHeader -> {
+                (holder as HeaderViewHolder).binding.categoryHeaderText.text = item.name
+            }
+            is ProductListItem.ProductItem -> bindProduct(holder as ProductViewHolder, item.product)
+        }
+    }
+
+    private fun bindProduct(holder: ProductViewHolder, product: Product) {
         val context = holder.binding.root.context
 
         holder.binding.productName.text = product.name
@@ -62,10 +99,10 @@ class ProductAdapter(
         holder.binding.root.setOnClickListener { onEditClick(product) }
     }
 
-    override fun getItemCount() = products.size
+    override fun getItemCount() = items.size
 
-    fun updateProducts(newProducts: List<Product>) {
-        products = newProducts
+    fun updateItems(newItems: List<ProductListItem>) {
+        items = newItems
         notifyDataSetChanged()
     }
 }

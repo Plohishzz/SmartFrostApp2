@@ -14,7 +14,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.HorizontalScrollView
+
 import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
@@ -65,6 +65,11 @@ import com.example.smartfrostapp.ui.history.HistoryAdapter
 import com.example.smartfrostapp.ui.adapters.SuggestionAdapter
 import com.example.smartfrostapp.ui.dialogs.IconAdapter
 import com.example.smartfrostapp.ui.products.ProductAdapter
+import com.example.smartfrostapp.databinding.ScreenRecipesBinding
+import com.example.smartfrostapp.databinding.ScreenRecipeDetailBinding
+import com.example.smartfrostapp.ui.recipes.RecipeAdapter
+import com.example.smartfrostapp.network.ApiClient
+import com.example.smartfrostapp.ui.products.ProductListItem
 import com.example.smartfrostapp.utils.Constants
 import com.example.smartfrostapp.utils.calculateDaysRemaining
 import java.text.SimpleDateFormat
@@ -102,7 +107,11 @@ class MainActivity : AppCompatActivity() {
 
     private var searchQuery: String = ""
     private var selectedSort: String = "default"
+    private var sortAscending: Boolean = true
     private val selectedCategoryFilters = mutableSetOf<String>()
+
+    private var allRecipes: List<ApiClient.RecipeResponse> = emptyList()
+    private var recipeFilterMode: String = "all"
 
     private lateinit var cameraExecutor: ExecutorService
     private var barcodeScanner: BarcodeScanner? = null
@@ -122,13 +131,12 @@ class MainActivity : AppCompatActivity() {
 
         /*isLoggedIn = true
         userId = 1
-        userToken = ""*/
+        userToken = "" */ /* тест логина без входа*/
 
         UserProductTemplates.init(this)
         ProductRepository.init(this, userId)
         ActionHistoryRepository.init(this, userId)
         BarcodeRepository.init(this)
-        com.example.smartfrostapp.data.repository.PendingSyncRepository.init(this)
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -138,12 +146,16 @@ class MainActivity : AppCompatActivity() {
         // СНАЧАЛА настраиваем слушатель нажатий нижнего меню
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
-                R.id.nav_stocks -> {
+                R.id.nav_overview -> {
                     showProducts()
                     true
                 }
-                R.id.nav_scanner -> {
-                    showScanner()
+                R.id.nav_recipes -> {
+                    showRecipes()
+                    true
+                }
+                R.id.nav_profile -> {
+                    showHistoryFromNav()
                     true
                 }
                 R.id.nav_settings -> {
@@ -154,12 +166,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.fabScanner.setOnClickListener {
+            showScanner()
+        }
+
         // ПОТОМ решаем, что рисовать
         if (!isLoggedIn) {
             showLogin()
         } else {
             // Достаем сохраненную вкладку (если экран перевернули) или по умолчанию берем "Продукты"
-            val targetTab = savedInstanceState?.getInt("SAVED_TAB") ?: R.id.nav_stocks
+            val targetTab = savedInstanceState?.getInt("SAVED_TAB") ?: R.id.nav_overview
             showMain(targetTab)
         }
 
@@ -182,9 +198,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun showLogin() {
         binding.bottomNavigation.visibility = View.GONE
+        binding.fabScanner.visibility = View.GONE
         val loginBinding = ScreenLoginBinding.inflate(layoutInflater, binding.fragmentContainer, false)
         binding.fragmentContainer.removeAllViews()
         binding.fragmentContainer.addView(loginBinding.root)
+
+        var passwordVisible = false
+        loginBinding.passwordToggle.setOnClickListener {
+            passwordVisible = !passwordVisible
+            loginBinding.passwordEditText.inputType = if (passwordVisible)
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            else
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            loginBinding.passwordEditText.setSelection(loginBinding.passwordEditText.text.length)
+            loginBinding.passwordToggle.setImageResource(
+                if (passwordVisible) android.R.drawable.ic_menu_view else android.R.drawable.ic_menu_close_clear_cancel
+            )
+        }
 
         loginBinding.loginButton.setOnClickListener {
             val email = loginBinding.emailEditText.text.toString().trim()
@@ -206,11 +236,6 @@ class MainActivity : AppCompatActivity() {
                                 apply()
                             }
 
-                            ProductRepository.init(this@MainActivity, id)
-                            ActionHistoryRepository.init(this@MainActivity, id)
-                            products.clear()
-                            products.addAll(ProductRepository.loadProducts())
-
                             loadUserInfoFromBackend(token)
                             showMain()
                         } else {
@@ -225,22 +250,59 @@ class MainActivity : AppCompatActivity() {
         loginBinding.registerLink.setOnClickListener {
             showRegister()
         }
+        loginBinding.forgotPasswordLink.setOnClickListener {
+            Toast.makeText(this, "Функция восстановления пароля в разработке", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun showRegister() {
         binding.bottomNavigation.visibility = View.GONE
+        binding.fabScanner.visibility = View.GONE
         val registerBinding = ScreenRegisterBinding.inflate(layoutInflater, binding.fragmentContainer, false)
         binding.fragmentContainer.removeAllViews()
         binding.fragmentContainer.addView(registerBinding.root)
+
+        var password1Visible = false
+        registerBinding.password1Toggle.setOnClickListener {
+            password1Visible = !password1Visible
+            registerBinding.editRegisterPassword.inputType = if (password1Visible)
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            else
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            registerBinding.editRegisterPassword.setSelection(registerBinding.editRegisterPassword.text.length)
+            registerBinding.password1Toggle.setImageResource(
+                if (password1Visible) android.R.drawable.ic_menu_view else android.R.drawable.ic_menu_close_clear_cancel
+            )
+        }
+
+        var password2Visible = false
+        registerBinding.password2Toggle.setOnClickListener {
+            password2Visible = !password2Visible
+            registerBinding.editRegisterPasswordConfirm.inputType = if (password2Visible)
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            else
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            registerBinding.editRegisterPasswordConfirm.setSelection(registerBinding.editRegisterPasswordConfirm.text.length)
+            registerBinding.password2Toggle.setImageResource(
+                if (password2Visible) android.R.drawable.ic_menu_view else android.R.drawable.ic_menu_close_clear_cancel
+            )
+        }
 
         registerBinding.registerButton.setOnClickListener {
             val name = registerBinding.editRegisterName.text.toString().trim()
             val email = registerBinding.editRegisterEmail.text.toString().trim()
             val password = registerBinding.editRegisterPassword.text.toString().trim()
+            val passwordConfirm = registerBinding.editRegisterPasswordConfirm.text.toString().trim()
 
-            if (name.isEmpty() || email.isEmpty() || password.isEmpty()) {
+            if (name.isEmpty() || email.isEmpty() || password.isEmpty() || passwordConfirm.isEmpty()) {
                 registerBinding.txtRegisterError.visibility = View.VISIBLE
                 registerBinding.txtRegisterError.text = "Заполните все поля"
+                return@setOnClickListener
+            }
+
+            if (password != passwordConfirm) {
+                registerBinding.txtRegisterError.visibility = View.VISIBLE
+                registerBinding.txtRegisterError.text = "Пароли не совпадают"
                 return@setOnClickListener
             }
 
@@ -272,27 +334,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMain(targetTab: Int = R.id.nav_stocks) {
+    private fun showMain(targetTab: Int = R.id.nav_overview) {
         binding.bottomNavigation.visibility = View.VISIBLE
+        binding.fabScanner.visibility = View.VISIBLE
 
         products.clear()
 
         val saved = ProductRepository.loadProducts()
-        products.addAll(saved)
-
-        if (userToken.isNotEmpty()) {
-            syncProductsFromBackend()
-            flushPendingSync()
+        if (saved.isEmpty()) {
+            products.addAll(listOf(
+                Product("1", "Молоко 3.2%", "1 л", "Молочное", 3, "", manufactureDate = "20.10.23", expiryDate = "27.10.23", addedDate = "20.10.23"),
+                Product("2", "Куриная грудка", "500 г", "Мясо", 2, "", manufactureDate = "22.10.23", expiryDate = "24.10.23", addedDate = "22.10.23"),
+                Product("3", "Яблоки", "1.5 кг", "Фрукты", 14, "🍎", manufactureDate = "15.10.23", expiryDate = "29.10.23", addedDate = "15.10.23")
+            ))
+        } else {
+            products.addAll(saved)
         }
 
         if (binding.bottomNavigation.selectedItemId == targetTab) {
             when (targetTab) {
+                R.id.nav_recipes -> showRecipes()
                 R.id.nav_scanner -> showScanner()
+                R.id.nav_profile -> showHistoryFromNav()
                 R.id.nav_settings -> showSettings()
                 else -> showProducts()
             }
         } else {
             binding.bottomNavigation.selectedItemId = targetTab
+        }
+
+        if (userToken.isNotEmpty()) {
+            syncProductsFromBackend()
         }
     }
 
@@ -302,9 +374,10 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 result.fold(
                     onSuccess = { backendProducts ->
-                        val dateFormat = java.text.SimpleDateFormat("dd.MM.yy", Locale.getDefault())
+                        if (backendProducts.isEmpty()) return@fold
 
-                        val syncedProducts = mutableListOf<Product>()
+                        val dateFormat = java.text.SimpleDateFormat("dd.MM.yy", Locale.getDefault())
+                        var changed = false
 
                         for (bp in backendProducts) {
                             if (bp.deleted) continue
@@ -314,40 +387,52 @@ class MainActivity : AppCompatActivity() {
                                 if (parts.size == 3) "${parts[2].takeLast(2)}.${parts[1]}.${parts[0]}" else ""
                             } ?: ""
 
-                            val existingIndex = products.indexOfFirst { it.backendId == bp.id }
+                            var existingIndex = products.indexOfFirst { it.backendId == bp.id }
+
+                            if (existingIndex == -1) {
+                                existingIndex = products.indexOfFirst {
+                                    it.backendId == 0 && it.name == bp.name && it.quantity == "${if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt() else bp.quantity} ${bp.unit}"
+                                }
+                            }
+
                             if (existingIndex != -1) {
                                 val local = products[existingIndex]
                                 val localHasDate = local.expiryDate.isNotEmpty()
                                 val backendHasDate = expiryDateStr.isNotEmpty()
 
-                                val expiryDays = if (expiryDateStr.isNotEmpty()) {
-                                    com.example.smartfrostapp.utils.calculateDaysRemaining(expiryDateStr)
-                                } else if (backendHasDate && !localHasDate) {
-                                    7
-                                } else {
-                                    local.expiryDays
-                                }
+                                val needsUpdate = local.backendId != bp.id ||
+                                    (backendHasDate && !localHasDate) ||
+                                    (!backendHasDate && localHasDate)
 
-                                syncedProducts.add(local.copy(
-                                    backendId = bp.id,
-                                    quantity = "${if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt() else bp.quantity} ${bp.unit}",
-                                    category = bp.category ?: local.category,
-                                    expiryDays = expiryDays,
-                                    expiryDate = if (backendHasDate) expiryDateStr else local.expiryDate,
-                                    manufactureDate = if (backendHasDate) {
-                                        bp.expiration?.let {
-                                            try {
-                                                dateFormat.format(java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(it) ?: java.util.Date())
-                                            } catch (e: Exception) { local.manufactureDate }
-                                        } ?: local.manufactureDate
-                                    } else local.manufactureDate
-                                ))
+                                if (needsUpdate) {
+                                    val expiryDays = if (expiryDateStr.isNotEmpty()) {
+                                        com.example.smartfrostapp.utils.calculateDaysRemaining(expiryDateStr)
+                                    } else {
+                                        local.expiryDays
+                                    }
+                                    products[existingIndex] = local.copy(
+                                        backendId = bp.id,
+                                        name = bp.name,
+                                        quantity = "${if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt() else bp.quantity} ${bp.unit}",
+                                        category = bp.category ?: local.category,
+                                        expiryDays = expiryDays,
+                                        expiryDate = if (backendHasDate) expiryDateStr else local.expiryDate,
+                                        manufactureDate = if (backendHasDate) {
+                                            bp.expiration?.let {
+                                                try {
+                                                    dateFormat.format(java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(it) ?: java.util.Date())
+                                                } catch (e: Exception) { local.manufactureDate }
+                                            } ?: local.manufactureDate
+                                        } else local.manufactureDate
+                                    )
+                                    changed = true
+                                }
                             } else {
                                 val expiryDays = if (expiryDateStr.isNotEmpty()) {
                                     com.example.smartfrostapp.utils.calculateDaysRemaining(expiryDateStr)
                                 } else 7
                                 val quantityStr = if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt().toString() else bp.quantity.toString()
-                                syncedProducts.add(
+                                products.add(
                                     Product(
                                         id = UUID.randomUUID().toString(),
                                         name = bp.name,
@@ -365,13 +450,14 @@ class MainActivity : AppCompatActivity() {
                                         backendId = bp.id
                                     )
                                 )
+                                changed = true
                             }
                         }
 
-                        products.clear()
-                        products.addAll(syncedProducts)
-                        ProductRepository.saveProducts(products)
-                        currentProductsBinding?.let { applyFiltersAndSort(it) }
+                        if (changed) {
+                            ProductRepository.saveProducts(products)
+                            currentProductsBinding?.let { applyFiltersAndSort(it) }
+                        }
                     },
                     onFailure = { error ->
                         android.util.Log.e("SyncProducts", "Failed to load from backend: ${error.message}")
@@ -387,6 +473,7 @@ class MainActivity : AppCompatActivity() {
         binding.fragmentContainer.addView(productsBinding.root)
         currentProductsBinding = productsBinding
 
+        setupCategoryChips(productsBinding)
         setupSearch(productsBinding)
         productsBinding.btnSortFilter.setOnClickListener {
             showSortFilterSheet(productsBinding)
@@ -395,6 +482,56 @@ class MainActivity : AppCompatActivity() {
 
         productsBinding.fabAddProduct.setOnClickListener {
             showProductDialog()
+        }
+    }
+
+    private fun setupCategoryChips(productsBinding: ScreenProductsBinding) {
+        productsBinding.categoryChipGroup.removeAllViews()
+
+        val chipBgColors = android.content.res.ColorStateList(
+            arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf()
+            ),
+            intArrayOf(
+                getColor(R.color.chip_selected),
+                getColor(R.color.chip_bg)
+            )
+        )
+
+        val allChip = Chip(this).apply {
+            text = "Все"
+            isCheckable = true
+            isChecked = true
+            chipBackgroundColor = chipBgColors
+            setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) {
+                    selectedCategoryFilters.clear()
+                    applyFiltersAndSort(productsBinding)
+                }
+            }
+        }
+        productsBinding.categoryChipGroup.addView(allChip)
+
+        categories.forEach { category ->
+            val chip = Chip(this).apply {
+                text = category
+                isCheckable = true
+                chipBackgroundColor = chipBgColors
+                setOnCheckedChangeListener { _, isChecked ->
+                    if (isChecked) {
+                        selectedCategoryFilters.add(category)
+                        allChip.isChecked = false
+                    } else {
+                        selectedCategoryFilters.remove(category)
+                        if (selectedCategoryFilters.isEmpty()) {
+                            allChip.isChecked = true
+                        }
+                    }
+                    applyFiltersAndSort(productsBinding)
+                }
+            }
+            productsBinding.categoryChipGroup.addView(chip)
         }
     }
 
@@ -418,16 +555,30 @@ class MainActivity : AppCompatActivity() {
             matchesSearch && matchesCategory
         }
 
-        filtered = when (selectedSort) {
-            "name" -> filtered.sortedBy { it.name }
-            "expiry" -> filtered.sortedBy { it.expiryDays }
-            "category" -> filtered.sortedBy { it.category }
-            "expired" -> filtered.filter { it.expiryDays < 0 }.sortedBy { it.expiryDays }
-            else -> filtered
+        val items = when (selectedSort) {
+            "expiry" -> {
+                val sorted = if (sortAscending) filtered.sortedBy { it.expiryDays } else filtered.sortedByDescending { it.expiryDays }
+                buildCategoryGroupedItems(sorted)
+            }
+            "name" -> {
+                val sorted = if (sortAscending) filtered.sortedBy { it.name.lowercase() } else filtered.sortedByDescending { it.name.lowercase() }
+                sorted.map { ProductListItem.ProductItem(it) }
+            }
+            "category" -> {
+                val sorted = if (sortAscending) filtered.sortedBy { it.category.lowercase() } else filtered.sortedByDescending { it.category.lowercase() }
+                buildCategoryGroupedItems(sorted)
+            }
+            "expired" -> {
+                filtered.filter { it.expiryDays < 0 }.sortedBy { it.expiryDays }
+                    .map { ProductListItem.ProductItem(it) }
+            }
+            else -> {
+                filtered.map { ProductListItem.ProductItem(it) }
+            }
         }
 
         val productAdapter = ProductAdapter(
-            products = filtered,
+            items = items,
             onUpdateClick = { updated ->
                 val index = products.indexOfFirst { it.id == updated.id }
                 if (index != -1) {
@@ -456,14 +607,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildCategoryGroupedItems(products: List<Product>): List<ProductListItem> {
+        val grouped = products.groupBy { it.category }
+        val items = mutableListOf<ProductListItem>()
+        grouped.forEach { (category, productsInCategory) ->
+            items.add(ProductListItem.CategoryHeader(category))
+            productsInCategory.forEach { items.add(ProductListItem.ProductItem(it)) }
+        }
+        return items
+    }
+
     private fun showSortFilterSheet(productsBinding: ScreenProductsBinding) {
         val sheetView = LayoutInflater.from(this).inflate(R.layout.bottom_sheet_sort_filter, null)
         val bottomSheet = BottomSheetDialog(this)
         bottomSheet.setContentView(sheetView)
 
         val chipGroup = sheetView.findViewById<com.google.android.material.chip.ChipGroup>(R.id.sort_chip_group)
-        val btnClearFilters = sheetView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_clear_filters)
-        val categoryContainer = sheetView.findViewById<LinearLayout>(R.id.category_filter_container)
+        val btnDirection = sheetView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_sort_direction)
+
+        fun updateDirectionButton() {
+            btnDirection.text = if (sortAscending) "↑ По возрастанию" else "↓ По убыванию"
+        }
+        updateDirectionButton()
 
         when (selectedSort) {
             "name" -> chipGroup.check(R.id.chip_name)
@@ -486,13 +651,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        buildCategoryFilterChips(categoryContainer, btnClearFilters, productsBinding)
-
-        btnClearFilters.setOnClickListener {
-            selectedCategoryFilters.clear()
-            btnClearFilters.visibility = View.GONE
+        btnDirection.setOnClickListener {
+            sortAscending = !sortAscending
+            updateDirectionButton()
             applyFiltersAndSort(productsBinding)
-            buildCategoryFilterChips(categoryContainer, btnClearFilters, productsBinding)
         }
 
         sheetView.findViewById<ImageButton>(R.id.btn_close_sheet).setOnClickListener {
@@ -502,62 +664,65 @@ class MainActivity : AppCompatActivity() {
         bottomSheet.show()
     }
 
-    private fun buildCategoryFilterChips(container: LinearLayout, btnClear: com.google.android.material.button.MaterialButton, productsBinding: ScreenProductsBinding) {
-        container.removeAllViews()
-        btnClear.visibility = if (selectedCategoryFilters.isNotEmpty()) View.VISIBLE else View.GONE
-
-        val allChip = Chip(this).apply {
-            text = "Все"
-            isCheckable = true
-            isChecked = selectedCategoryFilters.isEmpty()
-            setOnCheckedChangeListener { _, isChecked ->
-                if (isChecked) {
-                    selectedCategoryFilters.clear()
-                    btnClear.visibility = View.GONE
-                    applyFiltersAndSort(productsBinding)
-                    buildCategoryFilterChips(container, btnClear, productsBinding)
-                }
-            }
-        }
-        container.addView(allChip)
-
-        categories.forEach { category ->
-            val chip = Chip(this).apply {
-                text = category
-                isCheckable = true
-                isChecked = selectedCategoryFilters.contains(category)
-                setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) {
-                        selectedCategoryFilters.add(category)
-                    } else {
-                        selectedCategoryFilters.remove(category)
-                    }
-                    btnClear.visibility = if (selectedCategoryFilters.isNotEmpty()) View.VISIBLE else View.GONE
-                    applyFiltersAndSort(productsBinding)
-                    buildCategoryFilterChips(container, btnClear, productsBinding)
-                }
-            }
-            container.addView(chip)
-        }
-    }
-
     private fun showProductDialog(productToEdit: Product? = null, barcode: String? = null, barcodeProduct: BarcodeProduct? = null) {
         val dialogBinding = DialogAddProductNewBinding.inflate(LayoutInflater.from(this))
         val isEdit = productToEdit != null
         var selectedIcon = if (isEdit) productToEdit!!.icon else (barcodeProduct?.icon ?: "📦")
         var selectedProductCategory = if (isEdit) productToEdit!!.category else (barcodeProduct?.category ?: categories[0])
+        var selectedUnit = if (isEdit) {
+            val parts = productToEdit!!.quantity.split(" ")
+            parts.getOrNull(1) ?: "шт"
+        } else if (barcodeProduct != null) {
+            barcodeProduct.unit
+        } else {
+            "шт"
+        }
         var suggestionAdapter: SuggestionAdapter? = null
+
+        dialogBinding.selectedIcon.text = selectedIcon
+        dialogBinding.txtQuantityValue.text = "1 $selectedUnit"
+
+        fun showDetails() {
+            dialogBinding.productDetailsSection.visibility = View.VISIBLE
+        }
+
+        fun buildCategoryChips() {
+            dialogBinding.categoryChipGroup.removeAllViews()
+            categories.forEach { category ->
+                val chip = Chip(this).apply {
+                    text = category
+                    isCheckable = true
+                    isChecked = category == selectedProductCategory
+                    setChipBackgroundColorResource(R.color.chip_background_selector)
+                    setOnCheckedChangeListener { _, isChecked ->
+                        if (isChecked) {
+                            selectedProductCategory = category
+                        }
+                    }
+                    if (categories.size > 1) {
+                        closeIcon = resources.getDrawable(android.R.drawable.ic_menu_close_clear_cancel, theme)
+                        setOnCloseIconClickListener {
+                            val idx = categories.indexOf(category)
+                            categories.remove(category)
+                            if (selectedProductCategory == category) {
+                                selectedProductCategory = categories.getOrNull(0) ?: categories[0]
+                            }
+                            buildCategoryChips()
+                        }
+                    }
+                }
+                dialogBinding.categoryChipGroup.addView(chip)
+            }
+        }
 
         fun applyTemplateToUI(template: ProductTemplate) {
             selectedIcon = template.icon
             selectedProductCategory = template.category
+            selectedUnit = template.defaultUnit
             dialogBinding.selectedIcon.text = selectedIcon
             dialogBinding.editProductName.setText(template.name)
-            dialogBinding.btnSelectCategory.text = template.category
-
-            dialogBinding.unitDropdown.setText(template.defaultUnit, false)
-            dialogBinding.btnOpenQuantitySelector.text = "${template.defaultQuantity} ${template.defaultUnit}"
-            dialogBinding.editProductQuantity.setText(template.defaultQuantity)
+            dialogBinding.txtQuantityValue.text = "${template.defaultQuantity} ${template.defaultUnit}"
+            buildCategoryChips()
 
             val cal = Calendar.getInstance()
             val dateFormat = SimpleDateFormat("dd.MM.yy", Locale.getDefault())
@@ -565,7 +730,7 @@ class MainActivity : AppCompatActivity() {
             cal.add(Calendar.DAY_OF_YEAR, template.defaultShelfLifeDays)
             dialogBinding.editExpiryDate.setText(dateFormat.format(cal.time))
 
-            dialogBinding.productDetailsScroll.visibility = View.VISIBLE
+            showDetails()
             dialogBinding.suggestionsRecyclerView.visibility = View.GONE
         }
 
@@ -591,31 +756,28 @@ class MainActivity : AppCompatActivity() {
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         dialog.show()
 
-        dialogBinding.btnClose.setOnClickListener {
+        dialogBinding.btnCancel.setOnClickListener {
             dialog.dismiss()
         }
 
         if (isEdit) {
             dialogBinding.editProductName.setText(productToEdit?.name)
             dialogBinding.selectedIcon.text = selectedIcon
-            val qtyParts = productToEdit?.quantity?.split(" ") ?: listOf("1", "кг")
+            val qtyParts = productToEdit?.quantity?.split(" ") ?: listOf("1", "шт")
             val amount = qtyParts[0]
-            val unit = qtyParts.getOrNull(1) ?: "кг"
-            dialogBinding.editProductQuantity.setText(amount)
-            dialogBinding.unitDropdown.setText(unit, false)
-            dialogBinding.btnOpenQuantitySelector.text = "$amount $unit"
-            dialogBinding.btnSelectCategory.text = selectedProductCategory
+            val unit = qtyParts.getOrNull(1) ?: "шт"
+            dialogBinding.txtQuantityValue.text = "$amount $unit"
+            selectedUnit = unit
             dialogBinding.editManufactureDate.setText(productToEdit?.manufactureDate)
             dialogBinding.editExpiryDate.setText(productToEdit?.expiryDate)
-            dialogBinding.productDetailsScroll.visibility = View.VISIBLE
+            buildCategoryChips()
+            showDetails()
             dialogBinding.suggestionsRecyclerView.visibility = View.GONE
         } else if (barcodeProduct != null) {
             dialogBinding.editProductName.setText(barcodeProduct.productName)
             dialogBinding.selectedIcon.text = selectedIcon
-            dialogBinding.editProductQuantity.setText(barcodeProduct.quantity)
-            dialogBinding.unitDropdown.setText(barcodeProduct.unit, false)
-            dialogBinding.btnOpenQuantitySelector.text = "${barcodeProduct.quantity} ${barcodeProduct.unit}"
-            dialogBinding.btnSelectCategory.text = selectedProductCategory
+            dialogBinding.txtQuantityValue.text = "${barcodeProduct.quantity} ${barcodeProduct.unit}"
+            selectedUnit = barcodeProduct.unit
 
             val cal = Calendar.getInstance()
             val dateFormat = SimpleDateFormat("dd.MM.yy", Locale.getDefault())
@@ -623,8 +785,11 @@ class MainActivity : AppCompatActivity() {
             cal.add(Calendar.DAY_OF_YEAR, barcodeProduct.expiryDays)
             dialogBinding.editExpiryDate.setText(dateFormat.format(cal.time))
 
-            dialogBinding.productDetailsScroll.visibility = View.VISIBLE
+            buildCategoryChips()
+            showDetails()
             dialogBinding.suggestionsRecyclerView.visibility = View.GONE
+        } else {
+            buildCategoryChips()
         }
 
         dialogBinding.editProductName.addTextChangedListener(object : TextWatcher {
@@ -632,9 +797,9 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val query = s?.toString()?.trim() ?: ""
                 if (query.isNotEmpty()) {
-                    dialogBinding.productDetailsScroll.visibility = View.VISIBLE
+                    showDetails()
                 } else {
-                    if (!isEdit) dialogBinding.productDetailsScroll.visibility = View.GONE
+                    if (!isEdit) dialogBinding.productDetailsSection.visibility = View.GONE
                 }
 
                 var templateMatched = false
@@ -652,11 +817,10 @@ class MainActivity : AppCompatActivity() {
                         if (firstMatch != null && !isEdit) {
                             selectedIcon = firstMatch.icon
                             selectedProductCategory = firstMatch.category
+                            selectedUnit = firstMatch.defaultUnit
                             dialogBinding.selectedIcon.text = selectedIcon
-                            dialogBinding.btnSelectCategory.text = firstMatch.category
-                            dialogBinding.unitDropdown.setText(firstMatch.defaultUnit, false)
-                            dialogBinding.btnOpenQuantitySelector.text = "${firstMatch.defaultQuantity} ${firstMatch.defaultUnit}"
-                            dialogBinding.editProductQuantity.setText(firstMatch.defaultQuantity)
+                            dialogBinding.txtQuantityValue.text = "${firstMatch.defaultQuantity} ${firstMatch.defaultUnit}"
+                            buildCategoryChips()
                             templateMatched = true
                         }
                     } else {
@@ -675,7 +839,7 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        dialogBinding.iconPickerButton.setOnClickListener {
+        dialogBinding.selectedIcon.setOnClickListener {
             val pickerBinding = DialogIconPickerBinding.inflate(LayoutInflater.from(this))
             val alertDialog = AlertDialog.Builder(this).setView(pickerBinding.root).create()
 
@@ -687,24 +851,7 @@ class MainActivity : AppCompatActivity() {
             alertDialog.show()
         }
 
-        dialogBinding.btnOpenQuantitySelector.setOnClickListener {
-            showQuantitySelector(dialogBinding.editProductQuantity, dialogBinding.unitDropdown) { amount, unit ->
-                dialogBinding.btnOpenQuantitySelector.text = "$amount $unit"
-            }
-        }
-
-        val unitAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, units)
-        dialogBinding.unitDropdown.setAdapter(unitAdapter)
-        if (!isEdit && barcodeProduct == null) dialogBinding.unitDropdown.setText(units[0], false)
-
-        dialogBinding.btnSelectCategory.setOnClickListener {
-            showCategoryPicker(selectedProductCategory) { selected ->
-                selectedProductCategory = selected
-                dialogBinding.btnSelectCategory.text = selected
-            }
-        }
-
-        val dateSetListener = { dateField: com.google.android.material.textfield.TextInputEditText ->
+        val dateSetListener = { dateField: EditText ->
             val calendar = Calendar.getInstance()
             DatePickerDialog(this, { _, year, month, day ->
                 val selectedDate = Calendar.getInstance()
@@ -717,10 +864,36 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.editManufactureDate.setOnClickListener { dateSetListener(dialogBinding.editManufactureDate) }
         dialogBinding.editExpiryDate.setOnClickListener { dateSetListener(dialogBinding.editExpiryDate) }
 
+        dialogBinding.btnOpenQuantitySelector.setOnClickListener {
+            showQuantitySelector(dialogBinding.txtQuantityValue, selectedUnit) { amount, unit ->
+                dialogBinding.txtQuantityValue.text = "$amount $unit"
+                selectedUnit = unit
+            }
+        }
+
+        dialogBinding.btnAddCategory.setOnClickListener {
+            val entryBinding = DialogAddCategoryBinding.inflate(LayoutInflater.from(this))
+            AlertDialog.Builder(this)
+                .setTitle(R.string.add_category)
+                .setView(entryBinding.root)
+                .setPositiveButton(R.string.save) { _, _ ->
+                    val newCat = entryBinding.editCategoryName.text.toString()
+                    if (newCat.isNotBlank() && !categories.contains(newCat)) {
+                        categories.add(newCat)
+                        selectedProductCategory = newCat
+                        buildCategoryChips()
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+
         dialogBinding.btnSaveProduct.setOnClickListener {
             val name = dialogBinding.editProductName.text.toString()
-            val qty = dialogBinding.editProductQuantity.text.toString()
-            val unit = dialogBinding.unitDropdown.text.toString()
+            val qtyText = dialogBinding.txtQuantityValue.text.toString()
+            val qtyParts = qtyText.split(" ")
+            val qty = qtyParts.firstOrNull() ?: "1"
+            val unit = qtyParts.getOrNull(1) ?: selectedUnit
             val mDate = dialogBinding.editManufactureDate.text.toString()
             val eDate = dialogBinding.editExpiryDate.text.toString()
 
@@ -786,16 +959,15 @@ class MainActivity : AppCompatActivity() {
 
                     selectedIcon = "📦"
                     selectedProductCategory = categories[0]
+                    selectedUnit = "шт"
                     dialogBinding.selectedIcon.text = "📦"
                     dialogBinding.editProductName.setText("")
-                    dialogBinding.editProductQuantity.setText("1")
-                    dialogBinding.unitDropdown.setText("шт", false)
-                    dialogBinding.btnOpenQuantitySelector.text = "1 шт"
-                    dialogBinding.btnSelectCategory.text = categories[0]
+                    dialogBinding.txtQuantityValue.text = "1 шт"
                     dialogBinding.editManufactureDate.setText("")
                     dialogBinding.editExpiryDate.setText("")
-                    dialogBinding.productDetailsScroll.visibility = View.GONE
+                    dialogBinding.productDetailsSection.visibility = View.GONE
                     dialogBinding.suggestionsRecyclerView.visibility = View.GONE
+                    buildCategoryChips()
 
                     dialogBinding.editProductName.requestFocus()
                 }
@@ -808,19 +980,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showQuantitySelector(
-        targetEditText: android.widget.EditText,
-        unitDropdown: android.widget.AutoCompleteTextView,
+        targetTextView: android.widget.TextView,
+        currentUnit: String,
         onSelected: (String, String) -> Unit
     ) {
         val qtyBinding = DialogQuantitySelectorBinding.inflate(LayoutInflater.from(this))
         val dialog = AlertDialog.Builder(this).setView(qtyBinding.root).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
 
-        val values = listOf("0.1", "0.2", "0.25", "0.3", "0.4", "0.5", "1", "2", "5", "10", "100", "200", "500")
+        val values = listOf("0.1", "0.2", "0.25", "0.3", "0.4", "0.5", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "100", "200", "500", "750", "1000", "1250", "1500")
         val unitsList = listOf(getString(R.string.unit_gram), getString(R.string.unit_kilo), getString(R.string.unit_liter), getString(R.string.unit_ml), getString(R.string.unit_pcs))
 
-        val currentAmount = targetEditText.text.toString()
-        val currentUnit = unitDropdown.text.toString()
+        val currentText = targetTextView.text.toString()
+        val currentAmount = currentText.split(" ").firstOrNull() ?: "1"
 
         qtyBinding.editAmount.setText(currentAmount)
         qtyBinding.txtUnit.text = if (currentUnit.isEmpty()) getString(R.string.unit_kilo) else currentUnit
@@ -854,8 +1026,7 @@ class MainActivity : AppCompatActivity() {
         qtyBinding.btnSave.setOnClickListener {
             val amount = qtyBinding.editAmount.text.toString()
             val unit = qtyBinding.txtUnit.text.toString()
-            targetEditText.setText(amount)
-            unitDropdown.setText(unit, false)
+            targetTextView.text = "$amount $unit"
             onSelected(amount, unit)
             dialog.dismiss()
         }
@@ -962,7 +1133,250 @@ class MainActivity : AppCompatActivity() {
         }
 
         historyBinding.toolbarHistory.setNavigationOnClickListener {
-            binding.bottomNavigation.selectedItemId = R.id.nav_stocks
+            binding.bottomNavigation.selectedItemId = R.id.nav_overview
+        }
+    }
+
+    private fun showHistoryFromNav() {
+        val historyBinding = ScreenHistoryBinding.inflate(layoutInflater, binding.fragmentContainer, false)
+        binding.fragmentContainer.removeAllViews()
+        binding.fragmentContainer.addView(historyBinding.root)
+
+        val history = ActionHistoryRepository.loadHistory()
+        historyBinding.emptyHistoryText.visibility = if (history.isEmpty()) View.VISIBLE else View.GONE
+        historyBinding.historyRecyclerView.visibility = if (history.isEmpty()) View.GONE else View.VISIBLE
+
+        val adapter = HistoryAdapter(history) { entry ->
+            if (entry.type == ActionType.DELETED) {
+                restoreDeletedProduct(entry)
+            }
+        }
+        historyBinding.historyRecyclerView.adapter = adapter
+        historyBinding.historyRecyclerView.layoutManager = LinearLayoutManager(this)
+    }
+
+    private fun showRecipes() {
+        val recipesBinding = ScreenRecipesBinding.inflate(layoutInflater, binding.fragmentContainer, false)
+        binding.fragmentContainer.removeAllViews()
+        binding.fragmentContainer.addView(recipesBinding.root)
+
+        recipesBinding.recipesRecyclerView.visibility = View.GONE
+        recipesBinding.emptyRecipesText.visibility = View.GONE
+        recipesBinding.recipeProgress.visibility = View.VISIBLE
+
+        recipesBinding.recipeFilterChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (checkedIds.isNotEmpty()) {
+                recipeFilterMode = when (checkedIds[0]) {
+                    R.id.chip_can_cook -> "can_cook"
+                    R.id.chip_need_1_2 -> "need_1_2"
+                    else -> "all"
+                }
+                applyRecipeFilter(recipesBinding)
+            }
+        }
+
+        recipesBinding.btnAiRecipe.setOnClickListener {
+            generateAiRecipe(recipesBinding)
+        }
+
+        lifecycleScope.launch {
+            val token = prefs.getString("user_token", "") ?: ""
+            if (token.isEmpty() || products.isEmpty()) {
+                runOnUiThread {
+                    recipesBinding.recipeProgress.visibility = View.GONE
+                    recipesBinding.emptyRecipesText.visibility = View.VISIBLE
+                    recipesBinding.emptyRecipesText.text = "Добавьте продукты, чтобы увидеть рецепты"
+                }
+                return@launch
+            }
+
+            val result = ApiClient.getRecipes(token)
+            runOnUiThread {
+                recipesBinding.recipeProgress.visibility = View.GONE
+                if (result.isSuccess) {
+                    val rawRecipes = result.getOrNull() ?: emptyList()
+                    allRecipes = recalculateMatchPercents(rawRecipes)
+                    if (allRecipes.isEmpty()) {
+                        recipesBinding.emptyRecipesText.visibility = View.VISIBLE
+                        recipesBinding.emptyRecipesText.text = "Рецепты не найдены"
+                    } else {
+                        applyRecipeFilter(recipesBinding)
+                    }
+                } else {
+                    recipesBinding.emptyRecipesText.visibility = View.VISIBLE
+                    recipesBinding.emptyRecipesText.text = "Ошибка загрузки: ${result.exceptionOrNull()?.message}"
+                }
+            }
+        }
+    }
+
+    private fun recalculateMatchPercents(recipes: List<ApiClient.RecipeResponse>): List<ApiClient.RecipeResponse> {
+        val userProductNames = products.map { it.name.lowercase().trim() }
+
+        fun isSimilar(a: String, b: String): Boolean {
+            if (a == b) return true
+            if (a.isEmpty() || b.isEmpty()) return false
+            if (a.contains(b) || b.contains(a)) return true
+            val shorter = if (a.length < b.length) a else b
+            val longer = if (a.length < b.length) b else a
+            if (longer.length <= 3) return false
+            val dist = levenshtein(shorter, longer)
+            val similarity = 1.0 - dist.toDouble() / longer.length
+            return similarity >= 0.7
+        }
+
+        return recipes.map { recipe ->
+            val totalRequired = recipe.ingredients.count { !it.optional }
+            val matched = recipe.ingredients.count { ing ->
+                !ing.optional && userProductNames.any { user -> isSimilar(user, ing.name.lowercase().trim()) }
+            }
+            val matchPercent = if (totalRequired > 0) (matched * 100 / totalRequired) else 0
+            val missing = recipe.ingredients.filter { ing ->
+                !ing.optional && userProductNames.none { user -> isSimilar(user, ing.name.lowercase().trim()) }
+            }.map { it.name }
+            recipe.copy(matchPercent = matchPercent, missingIngredients = missing)
+        }.sortedByDescending { it.matchPercent }
+    }
+
+    private fun levenshtein(s1: String, s2: String): Int {
+        val dp = Array(s1.length + 1) { IntArray(s2.length + 1) }
+        for (i in 0..s1.length) dp[i][0] = i
+        for (j in 0..s2.length) dp[0][j] = j
+        for (i in 1..s1.length) {
+            for (j in 1..s2.length) {
+                val cost = if (s1[i - 1] == s2[j - 1]) 0 else 1
+                dp[i][j] = minOf(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost)
+            }
+        }
+        return dp[s1.length][s2.length]
+    }
+
+    private fun applyRecipeFilter(recipesBinding: ScreenRecipesBinding) {
+        val filtered = when (recipeFilterMode) {
+            "can_cook" -> allRecipes.filter { it.matchPercent >= 80 }
+            "need_1_2" -> allRecipes.filter { it.matchPercent in 50..79 }
+            else -> allRecipes
+        }
+
+        recipesBinding.recipesRecyclerView.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+        recipesBinding.emptyRecipesText.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        if (filtered.isEmpty()) {
+            recipesBinding.emptyRecipesText.text = when (recipeFilterMode) {
+                "can_cook" -> "Нет рецептов, которые можно приготовить прямо сейчас"
+                "need_1_2" -> "Нет рецептов, где не хватает 1-2 ингредиентов"
+                else -> "Нет рецептов"
+            }
+        }
+
+        val adapter = RecipeAdapter(filtered) { recipe ->
+            showRecipeDetail(recipe)
+        }
+        recipesBinding.recipesRecyclerView.adapter = adapter
+        recipesBinding.recipesRecyclerView.layoutManager = LinearLayoutManager(this)
+    }
+
+    private fun showRecipeDetail(recipe: ApiClient.RecipeResponse) {
+        val detailBinding = ScreenRecipeDetailBinding.inflate(layoutInflater, binding.fragmentContainer, false)
+        binding.fragmentContainer.removeAllViews()
+        binding.fragmentContainer.addView(detailBinding.root)
+
+        detailBinding.recipeDetailName.text = recipe.name
+        detailBinding.recipeDetailIcon.text = recipe.icon
+        detailBinding.recipeDetailCookTime.text = "⏱ ${recipe.cookTimeMinutes} минут"
+        detailBinding.recipeDetailServings.text = "🍽 ${recipe.servings} порций"
+        detailBinding.recipeDetailDescription.text = recipe.description
+        detailBinding.recipeDetailInstructions.text = recipe.instructions
+
+        val totalIngredients = recipe.ingredients.size
+        val missingCount = recipe.missingIngredients.size
+        val matchedCount = totalIngredients - missingCount
+        detailBinding.recipeDetailMatch.text = "✅ $matchedCount из $totalIngredients"
+
+        val userProductNames = products.map { it.name.lowercase().trim() }
+
+        fun isSimilarInDetail(a: String, b: String): Boolean {
+            if (a == b) return true
+            if (a.isEmpty() || b.isEmpty()) return false
+            if (a.contains(b) || b.contains(a)) return true
+            val shorter = if (a.length < b.length) a else b
+            val longer = if (a.length < b.length) b else a
+            if (longer.length <= 3) return false
+            val dist = levenshtein(shorter, longer)
+            val similarity = 1.0 - dist.toDouble() / longer.length
+            return similarity >= 0.7
+        }
+
+        recipe.ingredients.forEach { ing ->
+            val hasProduct = userProductNames.any { user -> isSimilarInDetail(user, ing.name.lowercase().trim()) }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, 8, 0, 8)
+            }
+
+            val checkMark = TextView(this).apply {
+                text = if (hasProduct || ing.optional) "✓" else "✗"
+                textSize = 16f
+                setTextColor(if (hasProduct || ing.optional) getColor(R.color.recipe_progress_green) else getColor(R.color.recipe_progress_red))
+                layoutParams = LinearLayout.LayoutParams(40, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+
+            val nameText = TextView(this).apply {
+                text = "${ing.name} (${ing.quantity})"
+                textSize = 14f
+                setTextColor(getColor(R.color.text_primary))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val categoryText = TextView(this).apply {
+                text = ing.category
+                textSize = 11f
+                setTextColor(getColor(R.color.text_secondary))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+
+            row.addView(checkMark)
+            row.addView(nameText)
+            row.addView(categoryText)
+            detailBinding.recipeIngredientsList.addView(row)
+        }
+
+        detailBinding.btnBack.setOnClickListener {
+            binding.bottomNavigation.selectedItemId = R.id.nav_recipes
+        }
+    }
+
+    private fun generateAiRecipe(recipesBinding: ScreenRecipesBinding) {
+        val token = prefs.getString("user_token", "") ?: ""
+        if (token.isEmpty()) {
+            Toast.makeText(this, "Необходима авторизация", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        recipesBinding.recipeProgress.visibility = View.VISIBLE
+        recipesBinding.recipesRecyclerView.visibility = View.GONE
+        recipesBinding.emptyRecipesText.visibility = View.GONE
+
+        lifecycleScope.launch {
+            val result = ApiClient.generateRecipe(token, products)
+            runOnUiThread {
+                recipesBinding.recipeProgress.visibility = View.GONE
+                if (result.isSuccess) {
+                    val newRecipes = result.getOrNull() ?: emptyList()
+                    if (newRecipes.isNotEmpty()) {
+                        val recalculated = recalculateMatchPercents(newRecipes)
+                        allRecipes = recalculated + allRecipes
+                        applyRecipeFilter(recipesBinding)
+                        Toast.makeText(this@MainActivity, "Сгенерировано рецептов: ${recalculated.size}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Рецепты не сгенерированы", Toast.LENGTH_SHORT).show()
+                        applyRecipeFilter(recipesBinding)
+                    }
+                } else {
+                    Toast.makeText(this@MainActivity, "Ошибка: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    applyRecipeFilter(recipesBinding)
+                }
+            }
         }
     }
 
@@ -1074,8 +1488,6 @@ class MainActivity : AppCompatActivity() {
             userId = 0
             userToken = ""
             products.clear()
-            ProductRepository.init(this, 0)
-            ActionHistoryRepository.init(this, 0)
 
             showLogin()
         }
@@ -1163,7 +1575,7 @@ class MainActivity : AppCompatActivity() {
             startCamera()
         } else {
             Toast.makeText(this, "Разрешение камеры необходимо для сканера", Toast.LENGTH_SHORT).show()
-            binding.bottomNavigation.selectedItemId = R.id.nav_stocks
+            binding.bottomNavigation.selectedItemId = R.id.nav_overview
         }
     }
 
@@ -1172,13 +1584,22 @@ class MainActivity : AppCompatActivity() {
         binding.fragmentContainer.removeAllViews()
         binding.fragmentContainer.addView(scannerBinding.root)
 
-        scannerBinding.scannerToolbar.setNavigationOnClickListener {
-            isScanningActive = false
-            binding.bottomNavigation.selectedItemId = R.id.nav_stocks
-        }
-
         scannerBinding.fabManualEntry.setOnClickListener {
             showManualBarcodeDialog()
+        }
+
+        scannerBinding.btnScanProduct.setOnClickListener {
+            scannerBinding.btnScanProduct.setBackgroundResource(R.drawable.bg_scan_chip_active)
+            scannerBinding.btnScanProduct.setTextColor(getColor(R.color.white))
+            scannerBinding.btnScanReceipt.setBackgroundResource(R.drawable.bg_scan_chip_inactive)
+            scannerBinding.btnScanReceipt.setTextColor(getColor(R.color.text_secondary))
+        }
+
+        scannerBinding.btnScanReceipt.setOnClickListener {
+            scannerBinding.btnScanReceipt.setBackgroundResource(R.drawable.bg_scan_chip_active)
+            scannerBinding.btnScanReceipt.setTextColor(getColor(R.color.white))
+            scannerBinding.btnScanProduct.setBackgroundResource(R.drawable.bg_scan_chip_inactive)
+            scannerBinding.btnScanProduct.setTextColor(getColor(R.color.text_secondary))
         }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -1194,14 +1615,24 @@ class MainActivity : AppCompatActivity() {
             binding.fragmentContainer.removeAllViews()
             binding.fragmentContainer.addView(scannerBinding2.root)
 
-            scannerBinding2.scannerToolbar.setNavigationOnClickListener {
-                isScanningActive = false
-                binding.bottomNavigation.selectedItemId = R.id.nav_stocks
-            }
-
             scannerBinding2.fabManualEntry.setOnClickListener {
                 showManualBarcodeDialog()
             }
+
+            scannerBinding2.btnScanProduct.setOnClickListener {
+                scannerBinding2.btnScanProduct.setBackgroundResource(R.drawable.bg_scan_chip_active)
+                scannerBinding2.btnScanProduct.setTextColor(getColor(R.color.white))
+                scannerBinding2.btnScanReceipt.setBackgroundResource(R.drawable.bg_scan_chip_inactive)
+                scannerBinding2.btnScanReceipt.setTextColor(getColor(R.color.text_secondary))
+            }
+
+            scannerBinding2.btnScanReceipt.setOnClickListener {
+                scannerBinding2.btnScanReceipt.setBackgroundResource(R.drawable.bg_scan_chip_active)
+                scannerBinding2.btnScanReceipt.setTextColor(getColor(R.color.white))
+                scannerBinding2.btnScanProduct.setBackgroundResource(R.drawable.bg_scan_chip_inactive)
+                scannerBinding2.btnScanProduct.setTextColor(getColor(R.color.text_secondary))
+            }
+
             scannerBinding2
         }
 
@@ -1253,8 +1684,7 @@ class MainActivity : AppCompatActivity() {
                         if (!rawValue.isNullOrEmpty()) {
                             isScanningActive = false
                             runOnUiThread {
-                                // 👇 НАПРЯМУЮ проверяем, какая кнопка нажата на экране в данный момент!
-                                val isReceiptMode = scannerBinding.toggleScanMode.checkedButtonId == R.id.btn_scan_receipt
+                                val isReceiptMode = scannerBinding.btnScanReceipt.currentTextColor == getColor(R.color.white)
 
                                 if (isReceiptMode) {
                                     handleScannedReceiptQr(rawValue, scannerBinding)
@@ -1338,24 +1768,12 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
 
-                        if (userToken.isNotEmpty()) {
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                com.example.smartfrostapp.network.ApiClient.addItems(userToken, backendItemsForSync)
-                            }
-                        } else {
-                            newProducts.forEach { np ->
-                                val productJson = listOf(
-                                    np.id, np.name, np.quantity, np.category,
-                                    np.expiryDays.toString(), np.icon, np.isLocked.toString(),
-                                    np.manufactureDate, np.expiryDate, np.addedDate,
-                                    np.backendId.toString()
-                                ).joinToString("::")
-                                com.example.smartfrostapp.data.repository.PendingSyncRepository.addAddOperation(productJson)
-                            }
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            com.example.smartfrostapp.network.ApiClient.addItems(userToken, backendItemsForSync)
                         }
 
                         Toast.makeText(this@MainActivity, "Распознано продуктов: ${newProducts.size}", Toast.LENGTH_LONG).show()
-                        binding.bottomNavigation.selectedItemId = R.id.nav_stocks
+                        binding.bottomNavigation.selectedItemId = R.id.nav_overview
                         isScanningActive = true
                     },
                     onFailure = { error ->
@@ -1372,7 +1790,7 @@ class MainActivity : AppCompatActivity() {
         if (existingProduct != null) {
             isScanningActive = false
             runOnUiThread {
-                binding.bottomNavigation.selectedItemId = R.id.nav_stocks
+                binding.bottomNavigation.selectedItemId = R.id.nav_overview
                 showProductDialogFromBarcode(existingProduct)
             }
         } else {
@@ -1410,392 +1828,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showProductDialogFromBarcode(barcodeProduct: BarcodeProduct) {
-        val dialogBinding = DialogAddProductNewBinding.inflate(LayoutInflater.from(this))
-        var selectedIcon = barcodeProduct.icon
-        var selectedProductCategory = barcodeProduct.category
-
-        var suggestionAdapter: SuggestionAdapter? = null
-        dialogBinding.suggestionsRecyclerView.layoutManager = LinearLayoutManager(this)
-        suggestionAdapter = SuggestionAdapter(emptyList(),
-            onItemClick = { template ->
-                selectedIcon = template.icon
-                selectedProductCategory = template.category
-                dialogBinding.selectedIcon.text = selectedIcon
-                dialogBinding.editProductName.setText(template.name)
-                dialogBinding.btnSelectCategory.text = template.category
-                dialogBinding.unitDropdown.setText(template.defaultUnit, false)
-                dialogBinding.btnOpenQuantitySelector.text = "${template.defaultQuantity} ${template.defaultUnit}"
-                dialogBinding.editProductQuantity.setText(template.defaultQuantity)
-                dialogBinding.productDetailsScroll.visibility = View.VISIBLE
-                dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-            },
-            onDeleteClick = { template ->
-                UserProductTemplates.deleteTemplate(template)
-                val currentSuggestions = UserProductTemplates.getAllTemplates().filter { t ->
-                    t != template && t.name.contains(dialogBinding.editProductName.text.toString(), ignoreCase = true)
-                }.take(20)
-                suggestionAdapter?.updateSuggestions(currentSuggestions)
-            }
-        )
-        dialogBinding.suggestionsRecyclerView.adapter = suggestionAdapter
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .setCancelable(true)
-            .create()
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        dialog.show()
-
-        dialogBinding.btnClose.setOnClickListener { dialog.dismiss() }
-
-        dialogBinding.editProductName.setText(barcodeProduct.productName)
-        dialogBinding.selectedIcon.text = selectedIcon
-        dialogBinding.editProductQuantity.setText(barcodeProduct.quantity)
-        dialogBinding.unitDropdown.setText(barcodeProduct.unit, false)
-        dialogBinding.btnOpenQuantitySelector.text = "${barcodeProduct.quantity} ${barcodeProduct.unit}"
-        dialogBinding.btnSelectCategory.text = selectedProductCategory
-
-        val cal = Calendar.getInstance()
-        val dateFormat = SimpleDateFormat("dd.MM.yy", Locale.getDefault())
-        dialogBinding.editManufactureDate.setText(dateFormat.format(cal.time))
-        cal.add(Calendar.DAY_OF_YEAR, barcodeProduct.expiryDays)
-        dialogBinding.editExpiryDate.setText(dateFormat.format(cal.time))
-
-        dialogBinding.productDetailsScroll.visibility = View.VISIBLE
-        dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-
-        dialogBinding.editProductName.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val query = s?.toString()?.trim() ?: ""
-                if (query.isNotEmpty()) {
-                    dialogBinding.productDetailsScroll.visibility = View.VISIBLE
-                } else {
-                    dialogBinding.productDetailsScroll.visibility = View.GONE
-                }
-
-                if (query.length >= 2) {
-                    val filtered = UserProductTemplates.getAllTemplates().filter {
-                        it.name.equals(query, ignoreCase = true) || it.name.contains(query, ignoreCase = true)
-                    }.take(20)
-
-                    if (filtered.isNotEmpty()) {
-                        suggestionAdapter.updateSuggestions(filtered)
-                        dialogBinding.suggestionsRecyclerView.visibility = View.VISIBLE
-                    } else {
-                        dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-                    }
-                } else {
-                    dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-                }
-
-                val suggestedIcon = Constants.suggestIcon(query)
-                if (suggestedIcon != "📦") {
-                    selectedIcon = suggestedIcon
-                    dialogBinding.selectedIcon.text = selectedIcon
-                }
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        dialogBinding.iconPickerButton.setOnClickListener {
-            val pickerBinding = DialogIconPickerBinding.inflate(LayoutInflater.from(this))
-            val iconDialog = AlertDialog.Builder(this).setView(pickerBinding.root).create()
-            pickerBinding.iconRecyclerView.adapter = IconAdapter(Constants.ALL_ICONS) { icon ->
-                selectedIcon = icon
-                dialogBinding.selectedIcon.text = selectedIcon
-                iconDialog.dismiss()
-            }
-            iconDialog.show()
-        }
-
-        dialogBinding.btnOpenQuantitySelector.setOnClickListener {
-            showQuantitySelector(dialogBinding.editProductQuantity, dialogBinding.unitDropdown) { amount, unit ->
-                dialogBinding.btnOpenQuantitySelector.text = "$amount $unit"
-            }
-        }
-
-        val unitAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, units)
-        dialogBinding.unitDropdown.setAdapter(unitAdapter)
-
-        dialogBinding.btnSelectCategory.setOnClickListener {
-            showCategoryPicker(selectedProductCategory) { selected ->
-                selectedProductCategory = selected
-                dialogBinding.btnSelectCategory.text = selected
-            }
-        }
-
-        val dateSetListener = { dateField: TextInputEditText ->
-            val calendar = Calendar.getInstance()
-            DatePickerDialog(this, { _, year, month, day ->
-                val selectedDate = Calendar.getInstance()
-                selectedDate.set(year, month, day)
-                val format = SimpleDateFormat("dd.MM.yy", Locale.getDefault())
-                dateField.setText(format.format(selectedDate.time))
-            }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
-        }
-
-        dialogBinding.editManufactureDate.setOnClickListener { dateSetListener(dialogBinding.editManufactureDate) }
-        dialogBinding.editExpiryDate.setOnClickListener { dateSetListener(dialogBinding.editExpiryDate) }
-
-        dialogBinding.btnSaveProduct.setOnClickListener {
-            val name = dialogBinding.editProductName.text.toString()
-            val qty = dialogBinding.editProductQuantity.text.toString()
-            val unit = dialogBinding.unitDropdown.text.toString()
-            val mDate = dialogBinding.editManufactureDate.text.toString()
-            val eDate = dialogBinding.editExpiryDate.text.toString()
-            val expiryDays = calculateDaysRemaining(eDate)
-
-            if (name.isNotEmpty()) {
-                val addedDate = dateFormat.format(Calendar.getInstance().time)
-                val newProduct = Product(
-                    id = UUID.randomUUID().toString(),
-                    name = name,
-                    quantity = "$qty $unit",
-                    category = selectedProductCategory,
-                    expiryDays = expiryDays,
-                    icon = selectedIcon,
-                    manufactureDate = mDate,
-                    expiryDate = eDate,
-                    addedDate = addedDate
-                )
-                products.add(newProduct)
-                ProductRepository.saveProducts(products)
-                logAction(ActionType.ADDED, newProduct)
-
-                val updatedBarcodeProduct = BarcodeProduct(
-                    barcode = barcodeProduct.barcode,
-                    productName = name,
-                    quantity = qty,
-                    unit = unit,
-                    category = selectedProductCategory,
-                    icon = selectedIcon,
-                    expiryDays = barcodeProduct.expiryDays
-                )
-                BarcodeRepository.saveBarcodeProduct(updatedBarcodeProduct)
-
-                UserProductTemplates.saveTemplate(
-                    ProductTemplate(name, selectedIcon, expiryDays, selectedProductCategory),
-                    qty,
-                    unit
-                )
-
-                currentProductsBinding?.let { applyFiltersAndSort(it) }
-                dialog.dismiss()
-                binding.bottomNavigation.selectedItemId = R.id.nav_stocks
-            }
-        }
-
-        dialogBinding.editProductName.post {
-            dialogBinding.editProductName.requestFocus()
-        }
+        showProductDialog(barcodeProduct = barcodeProduct)
     }
 
     private fun showProductDialogForNewBarcode(barcode: String) {
-        val dialogBinding = DialogAddProductNewBinding.inflate(LayoutInflater.from(this))
-        var selectedIcon = "📦"
-        var selectedProductCategory = categories[0]
-        var suggestionAdapter: SuggestionAdapter? = null
-
-        fun applyTemplateToUI(template: ProductTemplate) {
-            selectedIcon = template.icon
-            selectedProductCategory = template.category
-            dialogBinding.selectedIcon.text = selectedIcon
-            dialogBinding.editProductName.setText(template.name)
-            dialogBinding.btnSelectCategory.text = template.category
-            dialogBinding.unitDropdown.setText(template.defaultUnit, false)
-            dialogBinding.btnOpenQuantitySelector.text = "${template.defaultQuantity} ${template.defaultUnit}"
-            dialogBinding.editProductQuantity.setText(template.defaultQuantity)
-            val cal = Calendar.getInstance()
-            val dateFormat = SimpleDateFormat("dd.MM.yy", Locale.getDefault())
-            dialogBinding.editManufactureDate.setText(dateFormat.format(cal.time))
-            cal.add(Calendar.DAY_OF_YEAR, template.defaultShelfLifeDays)
-            dialogBinding.editExpiryDate.setText(dateFormat.format(cal.time))
-            dialogBinding.productDetailsScroll.visibility = View.VISIBLE
-            dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-        }
-
-        dialogBinding.suggestionsRecyclerView.layoutManager = LinearLayoutManager(this)
-        suggestionAdapter = SuggestionAdapter(emptyList(),
-            onItemClick = { template ->
-                applyTemplateToUI(template)
-            },
-            onDeleteClick = { template ->
-                UserProductTemplates.deleteTemplate(template)
-                val currentSuggestions = UserProductTemplates.getAllTemplates().filter { t ->
-                    t != template && t.name.contains(dialogBinding.editProductName.text.toString(), ignoreCase = true)
-                }.take(20)
-                suggestionAdapter?.updateSuggestions(currentSuggestions)
-            }
-        )
-        dialogBinding.suggestionsRecyclerView.adapter = suggestionAdapter
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .setCancelable(true)
-            .create()
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        dialog.show()
-
-        dialogBinding.btnClose.setOnClickListener { dialog.dismiss() }
-
-        dialogBinding.selectedIcon.text = selectedIcon
-        dialogBinding.editProductQuantity.setText("1")
-        dialogBinding.unitDropdown.setText(units[0], false)
-        dialogBinding.btnOpenQuantitySelector.text = "1 ${units[0]}"
-        dialogBinding.btnSelectCategory.text = selectedProductCategory
-
-        val cal = Calendar.getInstance()
-        val dateFormat = SimpleDateFormat("dd.MM.yy", Locale.getDefault())
-        dialogBinding.editManufactureDate.setText(dateFormat.format(cal.time))
-        cal.add(Calendar.DAY_OF_YEAR, 7)
-        dialogBinding.editExpiryDate.setText(dateFormat.format(cal.time))
-
-        dialogBinding.productDetailsScroll.visibility = View.VISIBLE
-        dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-
-        dialogBinding.editProductName.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val query = s?.toString()?.trim() ?: ""
-                if (query.isNotEmpty()) {
-                    dialogBinding.productDetailsScroll.visibility = View.VISIBLE
-                } else {
-                    dialogBinding.productDetailsScroll.visibility = View.GONE
-                }
-
-                var templateMatched = false
-                if (query.length >= 2) {
-                    val filtered = UserProductTemplates.getAllTemplates().filter {
-                        it.name.equals(query, ignoreCase = true) || it.name.contains(query, ignoreCase = true)
-                    }.take(20)
-
-                    if (filtered.isNotEmpty()) {
-                        suggestionAdapter?.updateSuggestions(filtered)
-                        dialogBinding.suggestionsRecyclerView.visibility = View.VISIBLE
-
-                        val exactMatch = filtered.firstOrNull { it.name.equals(query, ignoreCase = true) }
-                        val firstMatch = exactMatch ?: filtered.firstOrNull()
-                        if (firstMatch != null) {
-                            selectedIcon = firstMatch.icon
-                            selectedProductCategory = firstMatch.category
-                            dialogBinding.selectedIcon.text = selectedIcon
-                            dialogBinding.btnSelectCategory.text = firstMatch.category
-                            dialogBinding.unitDropdown.setText(firstMatch.defaultUnit, false)
-                            dialogBinding.btnOpenQuantitySelector.text = "${firstMatch.defaultQuantity} ${firstMatch.defaultUnit}"
-                            dialogBinding.editProductQuantity.setText(firstMatch.defaultQuantity)
-                            templateMatched = true
-                        }
-                    } else {
-                        dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-                    }
-                } else {
-                    dialogBinding.suggestionsRecyclerView.visibility = View.GONE
-                }
-
-                val suggestedIcon = Constants.suggestIcon(query)
-                if (suggestedIcon != "📦" && !templateMatched) {
-                    selectedIcon = suggestedIcon
-                    dialogBinding.selectedIcon.text = selectedIcon
-                }
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        dialogBinding.iconPickerButton.setOnClickListener {
-            val pickerBinding = DialogIconPickerBinding.inflate(LayoutInflater.from(this))
-            val iconDialog = AlertDialog.Builder(this).setView(pickerBinding.root).create()
-            pickerBinding.iconRecyclerView.adapter = IconAdapter(Constants.ALL_ICONS) { icon ->
-                selectedIcon = icon
-                dialogBinding.selectedIcon.text = selectedIcon
-                iconDialog.dismiss()
-            }
-            iconDialog.show()
-        }
-
-        dialogBinding.btnOpenQuantitySelector.setOnClickListener {
-            showQuantitySelector(dialogBinding.editProductQuantity, dialogBinding.unitDropdown) { amount, unit ->
-                dialogBinding.btnOpenQuantitySelector.text = "$amount $unit"
-            }
-        }
-
-        val unitAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, units)
-        dialogBinding.unitDropdown.setAdapter(unitAdapter)
-
-        dialogBinding.btnSelectCategory.setOnClickListener {
-            showCategoryPicker(selectedProductCategory) { selected ->
-                selectedProductCategory = selected
-                dialogBinding.btnSelectCategory.text = selected
-            }
-        }
-
-        val dateSetListener = { dateField: TextInputEditText ->
-            val calendar = Calendar.getInstance()
-            DatePickerDialog(this, { _, year, month, day ->
-                val selectedDate = Calendar.getInstance()
-                selectedDate.set(year, month, day)
-                val format = SimpleDateFormat("dd.MM.yy", Locale.getDefault())
-                dateField.setText(format.format(selectedDate.time))
-            }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
-        }
-
-        dialogBinding.editManufactureDate.setOnClickListener { dateSetListener(dialogBinding.editManufactureDate) }
-        dialogBinding.editExpiryDate.setOnClickListener { dateSetListener(dialogBinding.editExpiryDate) }
-
-        dialogBinding.btnSaveProduct.setOnClickListener {
-            val name = dialogBinding.editProductName.text.toString()
-            val qty = dialogBinding.editProductQuantity.text.toString()
-            val unit = dialogBinding.unitDropdown.text.toString()
-            val mDate = dialogBinding.editManufactureDate.text.toString()
-            val eDate = dialogBinding.editExpiryDate.text.toString()
-            val expiryDays = calculateDaysRemaining(eDate)
-
-            if (name.isNotEmpty()) {
-                val addedDate = dateFormat.format(Calendar.getInstance().time)
-                val newProduct = Product(
-                    id = UUID.randomUUID().toString(),
-                    name = name,
-                    quantity = "$qty $unit",
-                    category = selectedProductCategory,
-                    expiryDays = expiryDays,
-                    icon = selectedIcon,
-                    manufactureDate = mDate,
-                    expiryDate = eDate,
-                    addedDate = addedDate
-                )
-                products.add(newProduct)
-                ProductRepository.saveProducts(products)
-                logAction(ActionType.ADDED, newProduct)
-
-                val barcodeProduct = BarcodeProduct(
-                    barcode = barcode,
-                    productName = name,
-                    quantity = qty,
-                    unit = unit,
-                    category = selectedProductCategory,
-                    icon = selectedIcon,
-                    expiryDays = expiryDays
-                )
-                BarcodeRepository.saveBarcodeProduct(barcodeProduct)
-
-                UserProductTemplates.saveTemplate(
-                    ProductTemplate(name, selectedIcon, expiryDays, selectedProductCategory),
-                    qty,
-                    unit
-                )
-
-                currentProductsBinding?.let { applyFiltersAndSort(it) }
-                dialog.dismiss()
-                binding.bottomNavigation.selectedItemId = R.id.nav_stocks
-
-                selectedIcon = "📦"
-                selectedProductCategory = categories[0]
-            }
-        }
-
-        dialogBinding.editProductName.post {
-            dialogBinding.editProductName.requestFocus()
-        }
+        showProductDialog(barcode = barcode)
     }
 
     override fun onDestroy() {
@@ -1865,16 +1902,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncAddProductToBackend(product: Product) {
-        if (userToken.isEmpty()) {
-            val productJson = listOf(
-                product.id, product.name, product.quantity, product.category,
-                product.expiryDays.toString(), product.icon, product.isLocked.toString(),
-                product.manufactureDate, product.expiryDate, product.addedDate,
-                product.backendId.toString()
-            ).joinToString("::")
-            com.example.smartfrostapp.data.repository.PendingSyncRepository.addAddOperation(productJson)
-            return
-        }
+        if (userToken.isEmpty()) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val expirationStr = if (product.expiryDate.isNotEmpty()) {
@@ -1911,49 +1939,16 @@ class MainActivity : AppCompatActivity() {
                     },
                     onFailure = { error ->
                         android.util.Log.e("SyncAdd", "Failed: ${error.message}")
-                        val productJson = listOf(
-                            product.id, product.name, product.quantity, product.category,
-                            product.expiryDays.toString(), product.icon, product.isLocked.toString(),
-                            product.manufactureDate, product.expiryDate, product.addedDate,
-                            product.backendId.toString()
-                        ).joinToString("::")
-                        com.example.smartfrostapp.data.repository.PendingSyncRepository.addAddOperation(productJson)
                     }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("SyncAdd", "Error: ${e.message}")
-                val productJson = listOf(
-                    product.id, product.name, product.quantity, product.category,
-                    product.expiryDays.toString(), product.icon, product.isLocked.toString(),
-                    product.manufactureDate, product.expiryDate, product.addedDate,
-                    product.backendId.toString()
-                ).joinToString("::")
-                com.example.smartfrostapp.data.repository.PendingSyncRepository.addAddOperation(productJson)
             }
         }
     }
 
     private fun syncUpdateProductToBackend(product: Product) {
-        if (userToken.isEmpty() || product.backendId == 0) {
-            if (product.backendId != 0) {
-                val expirationStr = if (product.expiryDate.isNotEmpty()) {
-                    val parts = product.expiryDate.split(".")
-                    if (parts.size == 3) "20${parts[2]}-${parts[1]}-${parts[0]}" else null
-                } else null
-                val qtyParts = product.quantity.split(" ")
-                val qtyDouble = qtyParts[0].toDoubleOrNull() ?: 1.0
-                val unit = if (qtyParts.size > 1) qtyParts[1] else "шт"
-                val changes = mutableMapOf<String, Any>()
-                changes["name"] = product.name
-                changes["quantity"] = qtyDouble
-                changes["unit"] = unit
-                changes["category"] = product.category
-                if (expirationStr != null) changes["expiration"] = expirationStr
-                val changesJson = JSONObject(changes).toString()
-                com.example.smartfrostapp.data.repository.PendingSyncRepository.addUpdateOperation(product.backendId, changesJson)
-            }
-            return
-        }
+        if (userToken.isEmpty() || product.backendId == 0) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val expirationStr = if (product.expiryDate.isNotEmpty()) {
@@ -1975,136 +1970,25 @@ class MainActivity : AppCompatActivity() {
                 val result = com.example.smartfrostapp.network.ApiClient.updateItems(userToken, listOf(Pair(product.backendId, changes)))
                 result.fold(
                     onSuccess = { android.util.Log.d("SyncUpdate", "Updated: $it") },
-                    onFailure = { error ->
-                        android.util.Log.e("SyncUpdate", "Failed: ${error.message}")
-                        val changesJson = JSONObject(changes).toString()
-                        com.example.smartfrostapp.data.repository.PendingSyncRepository.addUpdateOperation(product.backendId, changesJson)
-                    }
+                    onFailure = { error -> android.util.Log.e("SyncUpdate", "Failed: ${error.message}") }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("SyncUpdate", "Error: ${e.message}")
-                val expirationStr = if (product.expiryDate.isNotEmpty()) {
-                    val parts = product.expiryDate.split(".")
-                    if (parts.size == 3) "20${parts[2]}-${parts[1]}-${parts[0]}" else null
-                } else null
-                val qtyParts = product.quantity.split(" ")
-                val qtyDouble = qtyParts[0].toDoubleOrNull() ?: 1.0
-                val unit = if (qtyParts.size > 1) qtyParts[1] else "шт"
-                val changes = mutableMapOf<String, Any>()
-                changes["name"] = product.name
-                changes["quantity"] = qtyDouble
-                changes["unit"] = unit
-                changes["category"] = product.category
-                if (expirationStr != null) changes["expiration"] = expirationStr
-                val changesJson = JSONObject(changes).toString()
-                com.example.smartfrostapp.data.repository.PendingSyncRepository.addUpdateOperation(product.backendId, changesJson)
             }
         }
     }
 
     private fun syncDeleteProductToBackend(backendId: Int) {
-        if (userToken.isEmpty() || backendId == 0) {
-            if (backendId != 0) {
-                com.example.smartfrostapp.data.repository.PendingSyncRepository.addDeleteOperation(backendId)
-            }
-            return
-        }
+        if (userToken.isEmpty() || backendId == 0) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val result = com.example.smartfrostapp.network.ApiClient.deleteItems(userToken, listOf(backendId))
                 result.fold(
                     onSuccess = { android.util.Log.d("SyncDelete", "Deleted: $it") },
-                    onFailure = { error ->
-                        android.util.Log.e("SyncDelete", "Failed: ${error.message}")
-                        com.example.smartfrostapp.data.repository.PendingSyncRepository.addDeleteOperation(backendId)
-                    }
+                    onFailure = { error -> android.util.Log.e("SyncDelete", "Failed: ${error.message}") }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("SyncDelete", "Error: ${e.message}")
-                com.example.smartfrostapp.data.repository.PendingSyncRepository.addDeleteOperation(backendId)
-            }
-        }
-    }
-
-    private fun flushPendingSync() {
-        if (userToken.isEmpty()) return
-        val repo = com.example.smartfrostapp.data.repository.PendingSyncRepository
-        if (!repo.hasPendingOperations()) return
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            val queue = repo.loadQueue()
-            val toRemove = mutableListOf<Int>()
-
-            for (i in 0 until queue.length()) {
-                val op = queue.getJSONObject(i)
-                val type = op.optString("type", "")
-                try {
-                    when (type) {
-                        "add" -> {
-                            val productJson = op.optString("product", "")
-                            val parts = productJson.split("::")
-                            if (parts.size >= 10) {
-                                val expirationStr = if (parts[8].isNotEmpty()) {
-                                    val dParts = parts[8].split(".")
-                                    if (dParts.size == 3) "20${dParts[2]}-${dParts[1]}-${dParts[0]}" else null
-                                } else null
-                                val qtyParts = parts[2].split(" ")
-                                val qtyDouble = qtyParts[0].toDoubleOrNull() ?: 1.0
-                                val unit = if (qtyParts.size > 1) qtyParts[1] else "шт"
-                                val backendItem = com.example.smartfrostapp.network.ApiClient.BackendProductItem(
-                                    name = parts[1],
-                                    quantity = qtyDouble.toString(),
-                                    unit = unit,
-                                    category = parts[3],
-                                    expiration = expirationStr
-                                )
-                                com.example.smartfrostapp.network.ApiClient.addItems(userToken, listOf(backendItem))
-                            }
-                        }
-                        "update" -> {
-                            val backendId = op.optInt("backendId", 0)
-                            val changesJson = op.optString("changes", "{}")
-                            val changes = mutableMapOf<String, Any>()
-                            val obj = JSONObject(changesJson)
-                            obj.keys().forEach { key ->
-                                when (val v = obj.get(key)) {
-                                    is String -> changes[key] = v
-                                    is Number -> changes[key] = v.toDouble()
-                                    is Boolean -> changes[key] = v
-                                }
-                            }
-                            if (backendId != 0 && changes.isNotEmpty()) {
-                                com.example.smartfrostapp.network.ApiClient.updateItems(userToken, listOf(Pair(backendId, changes)))
-                            }
-                        }
-                        "delete" -> {
-                            val backendId = op.optInt("backendId", 0)
-                            if (backendId != 0) {
-                                com.example.smartfrostapp.network.ApiClient.deleteItems(userToken, listOf(backendId))
-                            }
-                        }
-                    }
-                    toRemove.add(i)
-                } catch (e: Exception) {
-                    android.util.Log.e("FlushSync", "Failed op $i: ${e.message}")
-                }
-            }
-
-            if (toRemove.isNotEmpty()) {
-                val newQueue = JSONArray()
-                for (i in 0 until queue.length()) {
-                    if (!toRemove.contains(i)) {
-                        newQueue.put(queue.getJSONObject(i))
-                    }
-                }
-                repo.saveQueue(newQueue)
-            }
-
-            val backendProducts = com.example.smartfrostapp.network.ApiClient.getItems(userToken).getOrNull()
-            backendProducts?.let {
-                runOnUiThread {
-                    syncProductsFromBackend()
-                }
             }
         }
     }
