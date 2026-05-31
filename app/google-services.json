@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "967886005090",
+    "project_id": "frostapp-3dc8a",
+    "storage_bucket": "frostapp-3dc8a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:967886005090:android:0844f973fcba2243bac23b",
+        "android_client_info": {
+          "package_name": "com.example.smartfrostapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9KPP9BJCrawIwq9wGh9uEkIK-qEmzOE0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
