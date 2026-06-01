@@ -30,4 +30,5 @@
     <color name="recipe_progress_green">#4CAF50</color>
     <color name="recipe_progress_yellow">#FFC107</color>
     <color name="recipe_progress_red">#F44336</color>
+    <color name="error_red">#E53935</color>
 </resources>

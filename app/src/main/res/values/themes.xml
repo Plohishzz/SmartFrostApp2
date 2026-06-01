@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Base.Theme.SmartFrostApp" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Base.Theme.SmartFrostApp" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg_main</item>
         <item name="colorPrimary">@color/primary_blue</item>
         <item name="colorOnPrimary">@color/white</item>
