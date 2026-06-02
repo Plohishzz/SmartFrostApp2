@@ -28,7 +28,7 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_gravity="end|center_vertical"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="#E9E9E9"
                 android:src="@android:drawable/ic_menu_close_clear_cancel"
                 android:contentDescription="@string/cancel"
                 app:tint="?attr/colorOnSurfaceVariant" />

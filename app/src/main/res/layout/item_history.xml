@@ -3,11 +3,12 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="16.dp"
-    android:layout_marginVertical="4.dp"
-    app:cardCornerRadius="16.dp"
-    app:cardElevation="0.dp"
-    app:strokeColor="?attr/colorOutlineVariant"
+    android:layout_marginHorizontal="16dp"
+    android:layout_marginVertical="4dp"
+    android:backgroundTint="#FFFFFF"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="0dp"
+    app:strokeColor="#E9E9E9"
     app:strokeWidth="1dp">
 
     <LinearLayout

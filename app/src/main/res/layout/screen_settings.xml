@@ -51,10 +51,11 @@
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="16.dp"
-            app:cardElevation="0.dp"
+            android:backgroundTint="#FEFEFE"
+            app:cardCornerRadius="15dp"
+            app:cardElevation="0dp"
             app:strokeWidth="1dp"
-            app:strokeColor="?attr/colorOutlineVariant">
+            app:strokeColor="#E9E9E9">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -84,7 +85,7 @@
                     <ImageView
                         android:layout_width="24.dp"
                         android:layout_height="24.dp"
-                        android:src="@android:drawable/ic_media_play"
+                        android:src="@drawable/ic_media_play"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
@@ -149,10 +150,11 @@
                         android:layout_marginStart="16.dp"
                         android:layout_weight="1"
                         android:text="История действий" />
+
                     <ImageView
                         android:layout_width="24.dp"
                         android:layout_height="24.dp"
-                        android:src="@android:drawable/ic_media_play"
+                        android:src="@drawable/ic_media_play"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
@@ -185,7 +187,7 @@
                     <ImageView
                         android:layout_width="24.dp"
                         android:layout_height="24.dp"
-                        android:src="@android:drawable/ic_media_play"
+                        android:src="@drawable/ic_media_play"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 

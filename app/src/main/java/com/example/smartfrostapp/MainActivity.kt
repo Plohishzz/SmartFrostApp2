@@ -437,7 +437,10 @@ class MainActivity : AppCompatActivity() {
                         products.clear()
                         products.addAll(newProducts)
                         ProductRepository.saveProducts(products)
-                        currentProductsBinding?.let { applyFiltersAndSort(it) }
+                        currentProductsBinding?.let {
+                            setupCategoryChips(it)
+                            applyFiltersAndSort(it)
+                        }
 
                         if (recipesBindingRef != null && products.isNotEmpty()) {
                             loadRecipesFromBackend(recipesBindingRef!!)
@@ -476,37 +479,33 @@ class MainActivity : AppCompatActivity() {
     private fun setupCategoryChips(productsBinding: ScreenProductsBinding) {
         productsBinding.categoryChipGroup.removeAllViews()
 
-        val contextTheme = android.view.ContextThemeWrapper(this, R.style.Widget_App_Chip_Filter)
-
-        val allChip = Chip(contextTheme).apply {
-            text = "Все"
-            isCheckable = true
-            isChecked = true
-            setOnCheckedChangeListener { _, isChecked ->
-                if (isChecked) {
-                    selectedCategoryFilters.clear()
-                    applyFiltersAndSort(productsBinding)
-                }
+        val allChip = layoutInflater.inflate(R.layout.chip_category, productsBinding.categoryChipGroup, false) as Chip
+        allChip.text = "Все"
+        allChip.isChecked = true
+        allChip.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                selectedCategoryFilters.clear()
+                applyFiltersAndSort(productsBinding)
             }
         }
         productsBinding.categoryChipGroup.addView(allChip)
 
-        categories.forEach { category ->
-            val chip = Chip(contextTheme).apply {
-                text = category
-                isCheckable = true
-                setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) {
-                        selectedCategoryFilters.add(category)
-                        allChip.isChecked = false
-                    } else {
-                        selectedCategoryFilters.remove(category)
-                        if (selectedCategoryFilters.isEmpty()) {
-                            allChip.isChecked = true
-                        }
+        val userCategories = products.map { it.category }.distinct().sorted()
+
+        userCategories.forEach { category ->
+            val chip = layoutInflater.inflate(R.layout.chip_category, productsBinding.categoryChipGroup, false) as Chip
+            chip.text = category
+            chip.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) {
+                    selectedCategoryFilters.add(category)
+                    allChip.isChecked = false
+                } else {
+                    selectedCategoryFilters.remove(category)
+                    if (selectedCategoryFilters.isEmpty()) {
+                        allChip.isChecked = true
                     }
-                    applyFiltersAndSort(productsBinding)
                 }
+                applyFiltersAndSort(productsBinding)
             }
             productsBinding.categoryChipGroup.addView(chip)
         }
@@ -563,6 +562,7 @@ class MainActivity : AppCompatActivity() {
                     ProductRepository.saveProducts(products)
                     logAction(ActionType.EDITED, updated)
                     syncUpdateProductToBackend(updated)
+                    setupCategoryChips(productsBinding)
                     applyFiltersAndSort(productsBinding)
                 }
             },
@@ -571,6 +571,7 @@ class MainActivity : AppCompatActivity() {
                 syncDeleteProductToBackend(productToDelete.backendId)
                 products.remove(productToDelete)
                 ProductRepository.saveProducts(products)
+                setupCategoryChips(productsBinding)
                 applyFiltersAndSort(productsBinding)
             },
             onEditClick = { productToEdit ->
@@ -668,26 +669,23 @@ class MainActivity : AppCompatActivity() {
         fun buildCategoryChips() {
             dialogBinding.categoryChipGroup.removeAllViews()
             categories.forEach { category ->
-                val chip = Chip(this).apply {
-                    text = category
-                    isCheckable = true
-                    isChecked = category == selectedProductCategory
-                    setChipBackgroundColorResource(R.color.chip_background_selector)
-                    setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) {
-                            selectedProductCategory = category
-                        }
+                val chip = layoutInflater.inflate(R.layout.chip_category, dialogBinding.categoryChipGroup, false) as Chip
+                chip.text = category
+                chip.isChecked = category == selectedProductCategory
+                chip.setOnCheckedChangeListener { _, isChecked ->
+                    if (isChecked) {
+                        selectedProductCategory = category
                     }
-                    if (categories.size > 1) {
-                        closeIcon = resources.getDrawable(android.R.drawable.ic_menu_close_clear_cancel, theme)
-                        setOnCloseIconClickListener {
-                            val idx = categories.indexOf(category)
-                            categories.remove(category)
-                            if (selectedProductCategory == category) {
-                                selectedProductCategory = categories.getOrNull(0) ?: categories[0]
-                            }
-                            buildCategoryChips()
+                }
+                if (categories.size > 1) {
+                    chip.closeIcon = resources.getDrawable(android.R.drawable.ic_menu_close_clear_cancel, theme)
+                    chip.setOnCloseIconClickListener {
+                        val idx = categories.indexOf(category)
+                        categories.remove(category)
+                        if (selectedProductCategory == category) {
+                            selectedProductCategory = categories.getOrNull(0) ?: categories[0]
                         }
+                        buildCategoryChips()
                     }
                 }
                 dialogBinding.categoryChipGroup.addView(chip)
@@ -894,7 +892,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     ProductRepository.saveProducts(products)
                     syncUpdateProductToBackend(products[index])
-                    currentProductsBinding?.let { applyFiltersAndSort(it) }
+                    currentProductsBinding?.let {
+                        setupCategoryChips(it)
+                        applyFiltersAndSort(it)
+                    }
                     dialog.dismiss()
                 } else {
                     val cal = Calendar.getInstance()
@@ -934,7 +935,10 @@ class MainActivity : AppCompatActivity() {
                         BarcodeRepository.saveBarcodeProduct(barcodeProductSave)
                     }
 
-                    currentProductsBinding?.let { applyFiltersAndSort(it) }
+                    currentProductsBinding?.let {
+                        setupCategoryChips(it)
+                        applyFiltersAndSort(it)
+                    }
 
                     selectedIcon = "📦"
                     selectedProductCategory = categories[0]

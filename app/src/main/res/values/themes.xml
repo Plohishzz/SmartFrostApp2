@@ -5,6 +5,7 @@
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorSecondaryContainer">@color/primary_blue</item>
         <item name="colorOnSecondaryContainer">@color/white</item>
+        <item name="colorOutlineVariant">#E9E9E9</item>
         <item name="materialButtonTonalStyle">@style/Widget.App.Button.TonalButton</item>
         <item name="android:fontFamily">@font/montserrat_alternates</item>
         <item name="textAppearanceDisplayLarge">@style/TextAppearance.App.DisplayLarge</item>

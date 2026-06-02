@@ -61,9 +61,10 @@
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="20dp"
+            android:backgroundTint="#FEFEFE"
+            app:cardCornerRadius="15dp"
             app:cardElevation="0dp"
-            app:strokeColor="@color/divider"
+            app:strokeColor="#E9E9E9"
             app:strokeWidth="1dp">
 
             <LinearLayout
