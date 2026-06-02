@@ -1,12 +1,52 @@
+<!--
+  ~ Copyright (C) 2026 The Android Open Source Project
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~      http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="20"
-    android:viewportHeight="20">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M10,5V15M15,10H5"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"/>
+    android:width="31dp"
+    android:height="31dp"
+    android:viewportWidth="31"
+    android:viewportHeight="31">
+  <path
+      android:pathData="M25.833,12.917L25.833,11.625C25.833,10.424 25.833,9.823 25.701,9.33C25.343,7.993 24.299,6.949 22.961,6.59C22.469,6.458 21.868,6.458 20.667,6.458"
+      android:strokeLineJoin="round"
+      android:strokeWidth="2"
+      android:fillColor="#00000000"
+      android:strokeColor="#33363F"/>
+  <path
+      android:pathData="M25.833,18.083L25.833,19.375C25.833,20.576 25.833,21.177 25.701,21.67C25.343,23.007 24.299,24.051 22.961,24.41C22.469,24.542 21.868,24.542 20.667,24.542"
+      android:strokeLineJoin="round"
+      android:strokeWidth="2"
+      android:fillColor="#00000000"
+      android:strokeColor="#33363F"/>
+  <path
+      android:pathData="M12.917,24.542L11.625,24.542C9.211,24.542 8.003,24.542 7.104,24.022C6.515,23.682 6.026,23.193 5.686,22.604C5.167,21.705 5.167,20.498 5.167,18.083"
+      android:strokeLineJoin="round"
+      android:strokeWidth="2"
+      android:fillColor="#00000000"
+      android:strokeColor="#33363F"/>
+  <path
+      android:pathData="M12.917,6.458L11.625,6.458C9.211,6.458 8.003,6.458 7.104,6.977C6.515,7.318 6.026,7.807 5.686,8.396C5.167,9.295 5.167,10.502 5.167,12.917"
+      android:strokeLineJoin="round"
+      android:strokeWidth="2"
+      android:fillColor="#00000000"
+      android:strokeColor="#33363F"/>
+  <path
+      android:pathData="M12.917,27.125L12.917,3.875"
+      android:strokeLineJoin="round"
+      android:strokeWidth="2"
+      android:fillColor="#00000000"
+      android:strokeColor="#33363F"
+      android:strokeLineCap="round"/>
 </vector>

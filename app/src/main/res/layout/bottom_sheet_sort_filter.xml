@@ -14,7 +14,7 @@
         android:gravity="center_vertical">
 
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Сортировка"
@@ -39,7 +39,7 @@
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_default"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.App.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="По дате добавления"
@@ -47,28 +47,28 @@
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_expiry"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.App.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="По сроку годности" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_category"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.App.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="По категориям" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_expired"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.App.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Только просроченные" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_name"
-            style="@style/Widget.Material3.Chip.Filter"
+            style="@style/Widget.App.Chip.Filter"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="По алфавиту" />
@@ -90,7 +90,7 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_sort_direction"
-            style="@style/Widget.Material3.Button.TonalButton"
+            style="@style/Widget.App.Button.TonalButton"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:text="↑ По возрастанию"

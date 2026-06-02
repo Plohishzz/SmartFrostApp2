@@ -239,7 +239,7 @@
             android:text="Отмена"
             android:textAllCaps="false"
             android:textColor="@color/text_secondary"
-            android:textSize="16sp"
+            android:textSize="13sp"
             app:backgroundTint="@null"
             app:cornerRadius="26dp"
             app:elevation="0dp" />
@@ -254,7 +254,7 @@
             android:text="Добавить"
             android:textAllCaps="false"
             android:textColor="@color/white"
-            android:textSize="16sp"
+            android:textSize="13sp"
             app:backgroundTint="@null"
             app:cornerRadius="26dp"
             app:elevation="0dp" />

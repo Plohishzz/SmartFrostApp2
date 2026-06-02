@@ -102,7 +102,7 @@
                     <ImageView
                         android:layout_width="24.dp"
                         android:layout_height="24.dp"
-                        android:src="@android:drawable/ic_popup_reminder"
+                        android:src="@drawable/ic_notification"
                         app:tint="?attr/colorPrimary" />
                     <TextView
                         android:layout_width="0.dp"
@@ -141,7 +141,7 @@
                     <ImageView
                         android:layout_width="24.dp"
                         android:layout_height="24.dp"
-                        android:src="@android:drawable/ic_menu_recent_history"
+                        android:src="@drawable/ic_history"
                         app:tint="?attr/colorPrimary" />
                     <TextView
                         android:layout_width="0.dp"
@@ -162,6 +162,38 @@
                     android:layout_marginHorizontal="16.dp"
                     android:background="?attr/colorOutlineVariant" />
 
+                <!-- Statistics Item -->
+                <LinearLayout
+                    android:id="@+id/statistics_item"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:padding="16.dp">
+                    <ImageView
+                        android:layout_width="24.dp"
+                        android:layout_height="24.dp"
+                        android:src="@android:drawable/ic_menu_report_image"
+                        app:tint="?attr/colorPrimary" />
+                    <TextView
+                        android:layout_width="0.dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16.dp"
+                        android:layout_weight="1"
+                        android:text="Статистика" />
+                    <ImageView
+                        android:layout_width="24.dp"
+                        android:layout_height="24.dp"
+                        android:src="@android:drawable/ic_media_play"
+                        app:tint="?android:attr/textColorSecondary" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginHorizontal="16.dp"
+                    android:background="?attr/colorOutlineVariant" />
 
 
             </LinearLayout>
@@ -175,7 +207,7 @@
             android:layout_marginTop="24dp"
             android:text="Выйти из аккаунта"
             android:textColor="?attr/colorError"
-            app:icon="@android:drawable/ic_menu_revert"
+            app:icon="@drawable/ic_signout"
             app:iconGravity="textStart"
             app:iconTint="?attr/colorError" />
 

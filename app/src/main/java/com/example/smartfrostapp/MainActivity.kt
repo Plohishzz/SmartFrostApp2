@@ -71,6 +71,7 @@ import com.example.smartfrostapp.ui.dialogs.IconAdapter
 import com.example.smartfrostapp.ui.products.ProductAdapter
 import com.example.smartfrostapp.databinding.ScreenRecipesBinding
 import com.example.smartfrostapp.databinding.ScreenRecipeDetailBinding
+import com.example.smartfrostapp.databinding.ScreenStatisticsBinding
 import com.example.smartfrostapp.ui.recipes.RecipeAdapter
 import com.example.smartfrostapp.network.ApiClient
 import com.example.smartfrostapp.ui.products.ProductListItem
@@ -475,22 +476,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupCategoryChips(productsBinding: ScreenProductsBinding) {
         productsBinding.categoryChipGroup.removeAllViews()
 
-        val chipBgColors = android.content.res.ColorStateList(
-            arrayOf(
-                intArrayOf(android.R.attr.state_checked),
-                intArrayOf()
-            ),
-            intArrayOf(
-                getColor(R.color.chip_selected),
-                getColor(R.color.chip_bg)
-            )
-        )
+        val contextTheme = android.view.ContextThemeWrapper(this, R.style.Widget_App_Chip_Filter)
 
-        val allChip = Chip(this).apply {
+        val allChip = Chip(contextTheme).apply {
             text = "Все"
             isCheckable = true
             isChecked = true
-            chipBackgroundColor = chipBgColors
             setOnCheckedChangeListener { _, isChecked ->
                 if (isChecked) {
                     selectedCategoryFilters.clear()
@@ -501,10 +492,9 @@ class MainActivity : AppCompatActivity() {
         productsBinding.categoryChipGroup.addView(allChip)
 
         categories.forEach { category ->
-            val chip = Chip(this).apply {
+            val chip = Chip(contextTheme).apply {
                 text = category
                 isCheckable = true
-                chipBackgroundColor = chipBgColors
                 setOnCheckedChangeListener { _, isChecked ->
                     if (isChecked) {
                         selectedCategoryFilters.add(category)
@@ -589,8 +579,10 @@ class MainActivity : AppCompatActivity() {
         )
 
         productsBinding.productsRecyclerView.apply {
+            val scrollState = layoutManager?.onSaveInstanceState()
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = productAdapter
+            layoutManager?.onRestoreInstanceState(scrollState)
         }
     }
 
@@ -1124,6 +1116,104 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showStatistics() {
+        val statsBinding = ScreenStatisticsBinding.inflate(layoutInflater, binding.fragmentContainer, false)
+        binding.fragmentContainer.removeAllViews()
+        binding.fragmentContainer.addView(statsBinding.root)
+
+        var period = "month"
+
+        fun renderStats() {
+            val history = ActionHistoryRepository.loadHistory()
+            val now = System.currentTimeMillis()
+            val cutoff = when (period) {
+                "week" -> now - 7L * 24 * 60 * 60 * 1000
+                else -> now - 30L * 24 * 60 * 60 * 1000
+            }
+
+            val filtered = history.filter { it.timestamp >= cutoff }
+
+            if (filtered.isEmpty()) {
+                statsBinding.txtEmptyStats.visibility = View.VISIBLE
+                statsBinding.txtTotalAdded.visibility = View.GONE
+                statsBinding.txtTotalDeleted.visibility = View.GONE
+                statsBinding.topProductsContainer.visibility = View.GONE
+                statsBinding.categoriesContainer.visibility = View.GONE
+                return
+            }
+
+            statsBinding.txtEmptyStats.visibility = View.GONE
+            statsBinding.txtTotalAdded.visibility = View.VISIBLE
+            statsBinding.txtTotalDeleted.visibility = View.VISIBLE
+            statsBinding.topProductsContainer.visibility = View.VISIBLE
+            statsBinding.categoriesContainer.visibility = View.VISIBLE
+
+            val addedCount = filtered.count { it.type == ActionType.ADDED }
+            val deletedCount = filtered.count { it.type == ActionType.DELETED }
+            statsBinding.txtTotalAdded.text = addedCount.toString()
+            statsBinding.txtTotalDeleted.text = deletedCount.toString()
+
+            val productCounts = mutableMapOf<String, Int>()
+            val categoryCounts = mutableMapOf<String, Int>()
+            filtered.forEach { entry ->
+                productCounts[entry.productName] = productCounts.getOrDefault(entry.productName, 0) + 1
+                try {
+                    val json = JSONObject(entry.productJson)
+                    val category = json.optString("category", "Неизвестно")
+                    categoryCounts[category] = categoryCounts.getOrDefault(category, 0) + 1
+                } catch (_: Exception) {
+                    categoryCounts["Неизвестно"] = categoryCounts.getOrDefault("Неизвестно", 0) + 1
+                }
+            }
+
+            val topProducts = productCounts.entries.sortedByDescending { it.value }.take(5)
+            statsBinding.topProductsContainer.removeAllViews()
+            topProducts.forEachIndexed { index, (name, count) ->
+                val row = layoutInflater.inflate(com.example.smartfrostapp.R.layout.row_stat_item, statsBinding.topProductsContainer, false)
+                val txtName = row.findViewById<android.widget.TextView>(com.example.smartfrostapp.R.id.txt_stat_name)
+                val txtCount = row.findViewById<android.widget.TextView>(com.example.smartfrostapp.R.id.txt_stat_count)
+                val txtRank = row.findViewById<android.widget.TextView>(com.example.smartfrostapp.R.id.txt_stat_rank)
+                txtName.text = name
+                txtCount.text = "$count"
+                txtRank.text = "${index + 1}"
+                statsBinding.topProductsContainer.addView(row)
+            }
+
+            val topCategories = categoryCounts.entries.sortedByDescending { it.value }
+            statsBinding.categoriesContainer.removeAllViews()
+            topCategories.forEach { (category, count) ->
+                val row = layoutInflater.inflate(com.example.smartfrostapp.R.layout.row_stat_item, statsBinding.categoriesContainer, false)
+                val txtName = row.findViewById<android.widget.TextView>(com.example.smartfrostapp.R.id.txt_stat_name)
+                val txtCount = row.findViewById<android.widget.TextView>(com.example.smartfrostapp.R.id.txt_stat_count)
+                val txtRank = row.findViewById<android.widget.TextView>(com.example.smartfrostapp.R.id.txt_stat_rank)
+                txtName.text = category
+                txtCount.text = "$count"
+                txtRank.visibility = View.GONE
+                statsBinding.categoriesContainer.addView(row)
+            }
+        }
+
+        statsBinding.btnPeriodWeek.setOnClickListener {
+            period = "week"
+            statsBinding.btnPeriodWeek.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(com.example.smartfrostapp.R.color.primary_blue))
+            statsBinding.btnPeriodWeek.setTextColor(getColor(com.example.smartfrostapp.R.color.white))
+            statsBinding.btnPeriodMonth.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+            statsBinding.btnPeriodMonth.setTextColor(getColor(com.example.smartfrostapp.R.color.text_secondary))
+            renderStats()
+        }
+
+        statsBinding.btnPeriodMonth.setOnClickListener {
+            period = "month"
+            statsBinding.btnPeriodMonth.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(com.example.smartfrostapp.R.color.primary_blue))
+            statsBinding.btnPeriodMonth.setTextColor(getColor(com.example.smartfrostapp.R.color.white))
+            statsBinding.btnPeriodWeek.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+            statsBinding.btnPeriodWeek.setTextColor(getColor(com.example.smartfrostapp.R.color.text_secondary))
+            renderStats()
+        }
+
+        renderStats()
+    }
+
     private fun showHistoryFromNav() {
         val historyBinding = ScreenHistoryBinding.inflate(layoutInflater, binding.fragmentContainer, false)
         binding.fragmentContainer.removeAllViews()
@@ -1477,6 +1567,10 @@ class MainActivity : AppCompatActivity() {
             showHistory()
         }
 
+        settingsBinding.statisticsItem.setOnClickListener {
+            showStatistics()
+        }
+
         settingsBinding.btnLogout.setOnClickListener {
             prefs.edit().apply {
                 putBoolean("is_logged_in", false)
@@ -1677,10 +1771,6 @@ class MainActivity : AppCompatActivity() {
         binding.fragmentContainer.removeAllViews()
         binding.fragmentContainer.addView(scannerBinding.root)
 
-        scannerBinding.fabManualEntry.setOnClickListener {
-            showManualBarcodeDialog()
-        }
-
         scannerBinding.btnScanProduct.setOnClickListener {
             scannerBinding.btnScanProduct.setBackgroundResource(R.drawable.bg_scan_chip_active)
             scannerBinding.btnScanProduct.setTextColor(getColor(R.color.white))
@@ -1707,10 +1797,6 @@ class MainActivity : AppCompatActivity() {
             val scannerBinding2 = ScreenScannerBinding.inflate(layoutInflater, binding.fragmentContainer, false)
             binding.fragmentContainer.removeAllViews()
             binding.fragmentContainer.addView(scannerBinding2.root)
-
-            scannerBinding2.fabManualEntry.setOnClickListener {
-                showManualBarcodeDialog()
-            }
 
             scannerBinding2.btnScanProduct.setOnClickListener {
                 scannerBinding2.btnScanProduct.setBackgroundResource(R.drawable.bg_scan_chip_active)

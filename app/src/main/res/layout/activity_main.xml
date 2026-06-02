@@ -19,9 +19,12 @@
         android:background="@color/white"
         android:elevation="4dp"
         app:itemIconSize="24dp"
-        app:itemIconTint="@color/text_secondary"
-        app:itemTextColor="@color/text_secondary"
+        app:itemIconTint="@color/nav_color"
+        app:itemRippleColor="@color/bg_main"
+        app:itemTextColor="@color/nav_color"
         app:labelVisibilityMode="labeled"
+        app:layout_anchor="@+id/fab_scanner"
+        app:layout_anchorGravity="top|center"
         app:menu="@menu/bottom_nav_menu" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -37,5 +40,6 @@
         app:elevation="6dp"
         app:fabSize="normal"
         app:tint="@color/white" />
+
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

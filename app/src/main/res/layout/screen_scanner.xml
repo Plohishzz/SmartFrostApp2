@@ -65,16 +65,7 @@
             app:elevation="0dp" />
     </LinearLayout>
 
-    <!-- Manual entry FAB -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fab_manual_entry"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
-        android:contentDescription="Ручной ввод"
-        android:src="@android:drawable/ic_input_add"
-        app:backgroundTint="@color/primary_blue"
-        app:tint="@color/white" />
+
+
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
