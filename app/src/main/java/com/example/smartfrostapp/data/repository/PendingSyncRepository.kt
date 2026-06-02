@@ -7,14 +7,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object PendingSyncRepository {
-    private const val PREFS_NAME = "pending_sync_prefs"
+    private const val PREFS_NAME_PREFIX = "pending_sync_prefs"
     private const val KEY_QUEUE = "sync_queue"
     private const val TAG = "PendingSync"
 
     private lateinit var prefs: SharedPreferences
+    private var currentUserId: Int = 0
 
-    fun init(context: Context) {
-        prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun init(context: Context, userId: Int) {
+        currentUserId = userId
+        prefs = context.getSharedPreferences("${PREFS_NAME_PREFIX}_user_${userId}", Context.MODE_PRIVATE)
     }
 
     fun addAddOperation(productJson: String) {

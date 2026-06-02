@@ -46,6 +46,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.google.mlkit.barcode.scanning)
     implementation(libs.firebase.messaging)
+    implementation(libs.workManager)
 
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)

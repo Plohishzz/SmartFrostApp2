@@ -2,13 +2,14 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/bg_main">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16.dp">
+        android:padding="16dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -62,6 +63,7 @@
 
                 <!-- Profile Item -->
                 <LinearLayout
+                    android:id="@+id/profile_item"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
@@ -113,45 +115,6 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginHorizontal="16.dp"
-                    android:background="?attr/colorOutlineVariant" />
-
-                <!-- Theme Item -->
-                <LinearLayout
-                    android:id="@+id/theme_selector"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:padding="16.dp">
-                    <ImageView
-                        android:layout_width="24.dp"
-                        android:layout_height="24.dp"
-                        android:src="@android:drawable/ic_menu_day"
-                        app:tint="?attr/colorPrimary" />
-                    <TextView
-                        android:layout_width="0.dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16.dp"
-                        android:layout_weight="1"
-                        android:text="Тема" />
-                    <TextView
-                        android:id="@+id/current_theme_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8.dp"
-                        android:textColor="?android:attr/textColorSecondary" />
-                    <ImageView
-                        android:layout_width="24.dp"
-                        android:layout_height="24.dp"
-                        android:src="@android:drawable/ic_media_play"
-                        app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
                 <View

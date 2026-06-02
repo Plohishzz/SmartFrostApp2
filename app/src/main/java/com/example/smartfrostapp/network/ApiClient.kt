@@ -186,6 +186,10 @@ object ApiClient {
             connection.readTimeout = 10000
 
             val responseCode = connection.responseCode
+            if (responseCode == 401) {
+                connection.disconnect()
+                return@withContext Result.failure(Exception("TOKEN_EXPIRED"))
+            }
             val reader = BufferedReader(InputStreamReader(connection.inputStream))
             val response = reader.readText()
             reader.close()
@@ -199,7 +203,8 @@ object ApiClient {
                 Result.success(
                     UserInfo(
                         name = userObj.optString("name", ""),
-                        email = userObj.optString("email", "")
+                        email = userObj.optString("email", ""),
+                        avatar = userObj.optString("avatar", "")
                     )
                 )
             } else {
@@ -207,6 +212,94 @@ object ApiClient {
             }
         } catch (e: Exception) {
             Log.e(TAG, "getUser error: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateUserName(token: String, newName: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("${NetworkConstants.BASE_URL}users/name")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "PUT"
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.doOutput = true
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+
+            val body = JSONObject().apply {
+                put("token", token)
+                put("name", newName)
+            }
+
+            OutputStreamWriter(connection.outputStream).use {
+                it.write(body.toString())
+                it.flush()
+            }
+
+            val responseCode = connection.responseCode
+            val inputStream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+            val reader = BufferedReader(InputStreamReader(inputStream))
+            val response = reader.readText()
+            reader.close()
+            connection.disconnect()
+
+            val json = try { JSONObject(response) } catch (e: Exception) { JSONObject() }
+            val message = json.optString("message", "")
+            if (message == "ok") {
+                Result.success("ok")
+            } else {
+                Result.failure(Exception(message.ifEmpty { "Ошибка обновления имени" }))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "updateUserName error: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateUserPassword(token: String, oldPassword: String, newPassword: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("${NetworkConstants.BASE_URL}users/password/authorized")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "PUT"
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.doOutput = true
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+
+            val body = JSONObject().apply {
+                put("token", token)
+                put("password", newPassword)
+            }
+
+            OutputStreamWriter(connection.outputStream).use {
+                it.write(body.toString())
+                it.flush()
+            }
+
+            val responseCode = connection.responseCode
+            val errorStream = if (responseCode !in 200..299) {
+                val reader = BufferedReader(InputStreamReader(connection.errorStream))
+                val errText = reader.readText()
+                reader.close()
+                Log.e(TAG, "updateUserPassword error response ($responseCode): $errText")
+                connection.errorStream
+            } else {
+                connection.inputStream
+            }
+            val reader = BufferedReader(InputStreamReader(errorStream))
+            val response = reader.readText()
+            reader.close()
+            connection.disconnect()
+
+            val json = try { JSONObject(response) } catch (e: Exception) { JSONObject() }
+            val message = json.optString("message", "")
+            if (message == "ok") {
+                Result.success("ok")
+            } else {
+                Result.failure(Exception(message.ifEmpty { "Ошибка смены пароля ($responseCode)" }))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "updateUserPassword error: ${e.message}")
             Result.failure(e)
         }
     }
@@ -222,6 +315,9 @@ object ApiClient {
             connection.readTimeout = 10000
 
             val responseCode = connection.responseCode
+            if (responseCode == 401) {
+                return@withContext Result.failure(Exception("TOKEN_EXPIRED"))
+            }
             val reader = BufferedReader(InputStreamReader(connection.inputStream))
             val response = reader.readText()
             reader.close()
@@ -595,7 +691,12 @@ object ApiClient {
             reader.close()
             connection.disconnect()
 
-            val json = JSONObject(response)
+            val json = try {
+                JSONObject(response)
+            } catch (e: Exception) {
+                Log.e(TAG, "generateRecipe malformed JSON: ${response.take(200)}")
+                return@withContext Result.failure(Exception("Сервер вернул некорректный ответ"))
+            }
             val message = json.optString("message", "")
 
             if (message == "ok") {
@@ -603,27 +704,35 @@ object ApiClient {
                 val idsArray = json.optJSONArray("recipe_ids")
                 val result = mutableListOf<RecipeResponse>()
                 for (i in 0 until recipesArray.length()) {
-                    val recipeObj = recipesArray.getJSONObject(i)
-                    val id = idsArray?.optInt(i, 0) ?: 0
-                    result.add(
-                        RecipeResponse(
-                            id = id,
-                            name = recipeObj.optString("name", "AI Рецепт"),
-                            description = recipeObj.optString("description", ""),
-                            icon = recipeObj.optString("icon", "🤖"),
-                            cookTimeMinutes = recipeObj.optInt("cook_time_minutes", 30),
-                            servings = recipeObj.optInt("servings", 2),
-                            matchPercent = 0,
-                            instructions = recipeObj.optString("instructions", ""),
-                            isAiGenerated = true,
-                            ingredients = parseIngredients(recipeObj.optJSONArray("ingredients")),
-                            missingIngredients = emptyList(),
+                    try {
+                        val recipeObj = recipesArray.getJSONObject(i)
+                        val id = idsArray?.optInt(i, 0) ?: 0
+                        result.add(
+                            RecipeResponse(
+                                id = id,
+                                name = recipeObj.optString("name", "AI Рецепт"),
+                                description = recipeObj.optString("description", ""),
+                                icon = recipeObj.optString("icon", "🤖"),
+                                cookTimeMinutes = recipeObj.optInt("cook_time_minutes", 30),
+                                servings = recipeObj.optInt("servings", 2),
+                                matchPercent = 0,
+                                instructions = recipeObj.optString("instructions", ""),
+                                isAiGenerated = true,
+                                ingredients = parseIngredients(recipeObj.optJSONArray("ingredients")),
+                                missingIngredients = emptyList(),
+                            )
                         )
-                    )
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Skipping malformed recipe at index $i: ${e.message}")
+                    }
                 }
-                Result.success(result)
+                if (result.isEmpty()) {
+                    Result.failure(Exception("Не удалось распознать ни один рецепт"))
+                } else {
+                    Result.success(result)
+                }
             } else {
-                Result.failure(Exception(message))
+                Result.failure(Exception(message.ifEmpty { "Неизвестная ошибка сервера" }))
             }
         } catch (e: Exception) {
             Log.e(TAG, "generateRecipe error: ${e.message}")
@@ -657,6 +766,45 @@ object ApiClient {
         return result
     }
 
+    suspend fun resetPassword(token: String, newPassword: String): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val url = URL("${NetworkConstants.BASE_URL}users/password")
+            val connection = url.openConnection() as HttpURLConnection
+            connection.requestMethod = "PUT"
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.doOutput = true
+            connection.connectTimeout = 10000
+            connection.readTimeout = 10000
+
+            val body = JSONObject().apply {
+                put("token", token)
+                put("password", newPassword)
+            }
+
+            OutputStreamWriter(connection.outputStream).use {
+                it.write(body.toString())
+                it.flush()
+            }
+
+            val responseCode = connection.responseCode
+            val reader = BufferedReader(InputStreamReader(connection.inputStream))
+            val response = reader.readText()
+            reader.close()
+            connection.disconnect()
+
+            val json = JSONObject(response)
+            val message = json.optString("message", "")
+            if (message == "ok") {
+                Result.success("ok")
+            } else {
+                Result.failure(Exception(message))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "resetPassword error: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
     // ==================== DATA CLASSES ====================
 
     data class AuthResponse(
@@ -667,7 +815,8 @@ object ApiClient {
 
     data class UserInfo(
         val name: String,
-        val email: String
+        val email: String,
+        val avatar: String = ""
     )
 
     data class BackendProduct(

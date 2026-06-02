@@ -22,9 +22,8 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@android:drawable/ic_menu_close_clear_cancel"
-                android:rotation="45"
-                app:tint="?attr/colorOnSurface" />
+                android:src="@android:drawable/ic_menu_revert"
+                app:tint="@color/text_primary" />
 
             <TextView
                 android:id="@+id/recipe_detail_name"

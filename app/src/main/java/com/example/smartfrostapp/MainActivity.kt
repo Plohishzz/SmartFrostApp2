@@ -3,8 +3,10 @@ package com.example.smartfrostapp
 import android.Manifest
 import android.app.DatePickerDialog
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -46,6 +48,7 @@ import com.example.smartfrostapp.data.model.Product
 import com.example.smartfrostapp.data.model.ProductTemplate
 import com.example.smartfrostapp.data.repository.ActionHistoryRepository
 import com.example.smartfrostapp.data.repository.BarcodeRepository
+import com.example.smartfrostapp.data.repository.PendingSyncRepository
 import com.example.smartfrostapp.data.repository.ProductRepository
 import com.example.smartfrostapp.data.repository.ProductTemplates
 import com.example.smartfrostapp.data.repository.UserProductTemplates
@@ -61,6 +64,7 @@ import com.example.smartfrostapp.databinding.ScreenHistoryBinding
 import com.example.smartfrostapp.databinding.ScreenScannerBinding
 import com.example.smartfrostapp.databinding.ScreenSettingsBinding
 import com.example.smartfrostapp.databinding.ScreenRegisterBinding
+import com.example.smartfrostapp.databinding.ScreenProfileBinding
 import com.example.smartfrostapp.ui.history.HistoryAdapter
 import com.example.smartfrostapp.ui.adapters.SuggestionAdapter
 import com.example.smartfrostapp.ui.dialogs.IconAdapter
@@ -71,7 +75,9 @@ import com.example.smartfrostapp.ui.recipes.RecipeAdapter
 import com.example.smartfrostapp.network.ApiClient
 import com.example.smartfrostapp.ui.products.ProductListItem
 import com.example.smartfrostapp.utils.Constants
+import com.example.smartfrostapp.utils.NotificationHelper
 import com.example.smartfrostapp.utils.calculateDaysRemaining
+import com.example.smartfrostapp.workers.NotificationScheduler
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -80,6 +86,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -101,6 +108,7 @@ class MainActivity : AppCompatActivity() {
     private var userToken: String = ""
 
     private var currentProductsBinding: ScreenProductsBinding? = null
+    private var recipesBindingRef: ScreenRecipesBinding? = null
     private val products = mutableListOf<Product>()
     private val categories = mutableListOf("Молочное", "Мясо", "Рыба", "Овощи", "Фрукты", "Бакалея", "Напитки", "Замороженное", "Соусы и приправы", "Прочее")
     private val units = listOf("кг", "л", "шт", "г", "уп")
@@ -122,7 +130,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-        applyTheme()
 
         // ВОССТАНАВЛИВАЕМ СЕССИЮ ПРИ ЗАПУСКЕ И ПЕРЕВОРОТЕ ЭКРАНА!
         isLoggedIn = prefs.getBoolean("is_logged_in", false)
@@ -137,6 +144,7 @@ class MainActivity : AppCompatActivity() {
         ProductRepository.init(this, userId)
         ActionHistoryRepository.init(this, userId)
         BarcodeRepository.init(this)
+        PendingSyncRepository.init(this, userId)
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -171,7 +179,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         // ПОТОМ решаем, что рисовать
-        if (!isLoggedIn) {
+        if (intent.getBooleanExtra("go_to_login", false)) {
+            showLogin()
+        } else if (!isLoggedIn) {
             showLogin()
         } else {
             // Достаем сохраненную вкладку (если экран перевернули) или по умолчанию берем "Продукты"
@@ -236,6 +246,10 @@ class MainActivity : AppCompatActivity() {
                                 apply()
                             }
 
+                            ProductRepository.init(this@MainActivity, id)
+                            ActionHistoryRepository.init(this@MainActivity, id)
+                            PendingSyncRepository.init(this@MainActivity, id)
+
                             loadUserInfoFromBackend(token)
                             showMain()
                         } else {
@@ -251,7 +265,7 @@ class MainActivity : AppCompatActivity() {
             showRegister()
         }
         loginBinding.forgotPasswordLink.setOnClickListener {
-            Toast.makeText(this, "Функция восстановления пароля в разработке", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(this, ForgotPasswordActivity::class.java))
         }
     }
 
@@ -338,15 +352,22 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNavigation.visibility = View.VISIBLE
         binding.fabScanner.visibility = View.VISIBLE
 
+        NotificationHelper.createChannel(this)
+        NotificationScheduler.schedule(this)
+
         products.clear()
 
         val saved = ProductRepository.loadProducts()
         if (saved.isEmpty()) {
-            products.addAll(listOf(
-                Product("1", "Молоко 3.2%", "1 л", "Молочное", 3, "", manufactureDate = "20.10.23", expiryDate = "27.10.23", addedDate = "20.10.23"),
-                Product("2", "Куриная грудка", "500 г", "Мясо", 2, "", manufactureDate = "22.10.23", expiryDate = "24.10.23", addedDate = "22.10.23"),
-                Product("3", "Яблоки", "1.5 кг", "Фрукты", 14, "🍎", manufactureDate = "15.10.23", expiryDate = "29.10.23", addedDate = "15.10.23")
-            ))
+            val isFirstLaunch = prefs.getBoolean("has_shown_demo_user_$userId", false)
+            if (!isFirstLaunch) {
+                products.addAll(listOf(
+                    Product("1", "Молоко 3.2%", "1 л", "Молочное", 3, "", manufactureDate = "20.10.23", expiryDate = "27.10.23", addedDate = "20.10.23"),
+                    Product("2", "Куриная грудка", "500 г", "Мясо", 2, "", manufactureDate = "22.10.23", expiryDate = "24.10.23", addedDate = "22.10.23"),
+                    Product("3", "Яблоки", "1.5 кг", "Фрукты", 14, "🍎", manufactureDate = "15.10.23", expiryDate = "29.10.23", addedDate = "15.10.23")
+                ))
+                prefs.edit().putBoolean("has_shown_demo_user_$userId", true).apply()
+            }
         } else {
             products.addAll(saved)
         }
@@ -365,6 +386,7 @@ class MainActivity : AppCompatActivity() {
 
         if (userToken.isNotEmpty()) {
             syncProductsFromBackend()
+            flushPendingSync()
         }
     }
 
@@ -374,10 +396,9 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 result.fold(
                     onSuccess = { backendProducts ->
-                        if (backendProducts.isEmpty()) return@fold
-
                         val dateFormat = java.text.SimpleDateFormat("dd.MM.yy", Locale.getDefault())
-                        var changed = false
+
+                        val newProducts = mutableListOf<Product>()
 
                         for (bp in backendProducts) {
                             if (bp.deleted) continue
@@ -387,79 +408,45 @@ class MainActivity : AppCompatActivity() {
                                 if (parts.size == 3) "${parts[2].takeLast(2)}.${parts[1]}.${parts[0]}" else ""
                             } ?: ""
 
-                            var existingIndex = products.indexOfFirst { it.backendId == bp.id }
+                            val expiryDays = if (expiryDateStr.isNotEmpty()) {
+                                com.example.smartfrostapp.utils.calculateDaysRemaining(expiryDateStr)
+                            } else 7
 
-                            if (existingIndex == -1) {
-                                existingIndex = products.indexOfFirst {
-                                    it.backendId == 0 && it.name == bp.name && it.quantity == "${if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt() else bp.quantity} ${bp.unit}"
-                                }
-                            }
-
-                            if (existingIndex != -1) {
-                                val local = products[existingIndex]
-                                val localHasDate = local.expiryDate.isNotEmpty()
-                                val backendHasDate = expiryDateStr.isNotEmpty()
-
-                                val needsUpdate = local.backendId != bp.id ||
-                                    (backendHasDate && !localHasDate) ||
-                                    (!backendHasDate && localHasDate)
-
-                                if (needsUpdate) {
-                                    val expiryDays = if (expiryDateStr.isNotEmpty()) {
-                                        com.example.smartfrostapp.utils.calculateDaysRemaining(expiryDateStr)
-                                    } else {
-                                        local.expiryDays
-                                    }
-                                    products[existingIndex] = local.copy(
-                                        backendId = bp.id,
-                                        name = bp.name,
-                                        quantity = "${if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt() else bp.quantity} ${bp.unit}",
-                                        category = bp.category ?: local.category,
-                                        expiryDays = expiryDays,
-                                        expiryDate = if (backendHasDate) expiryDateStr else local.expiryDate,
-                                        manufactureDate = if (backendHasDate) {
-                                            bp.expiration?.let {
-                                                try {
-                                                    dateFormat.format(java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(it) ?: java.util.Date())
-                                                } catch (e: Exception) { local.manufactureDate }
-                                            } ?: local.manufactureDate
-                                        } else local.manufactureDate
-                                    )
-                                    changed = true
-                                }
-                            } else {
-                                val expiryDays = if (expiryDateStr.isNotEmpty()) {
-                                    com.example.smartfrostapp.utils.calculateDaysRemaining(expiryDateStr)
-                                } else 7
-                                val quantityStr = if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt().toString() else bp.quantity.toString()
-                                products.add(
-                                    Product(
-                                        id = UUID.randomUUID().toString(),
-                                        name = bp.name,
-                                        quantity = "$quantityStr ${bp.unit}",
-                                        category = bp.category ?: "Прочее",
-                                        expiryDays = expiryDays,
-                                        icon = com.example.smartfrostapp.utils.Constants.suggestIcon(bp.name),
-                                        manufactureDate = bp.expiration?.let {
-                                            try {
-                                                dateFormat.format(java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(it) ?: java.util.Date())
-                                            } catch (e: Exception) { "" }
-                                        } ?: "",
-                                        expiryDate = expiryDateStr,
-                                        addedDate = dateFormat.format(java.util.Date()),
-                                        backendId = bp.id
-                                    )
+                            val quantityStr = if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt().toString() else bp.quantity.toString()
+                            newProducts.add(
+                                Product(
+                                    id = UUID.randomUUID().toString(),
+                                    name = bp.name,
+                                    quantity = "$quantityStr ${bp.unit}",
+                                    category = bp.category ?: "Прочее",
+                                    expiryDays = expiryDays,
+                                    icon = com.example.smartfrostapp.utils.Constants.suggestIcon(bp.name),
+                                    manufactureDate = bp.expiration?.let {
+                                        try {
+                                            dateFormat.format(java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(it) ?: java.util.Date())
+                                        } catch (e: Exception) { "" }
+                                    } ?: "",
+                                    expiryDate = expiryDateStr,
+                                    addedDate = dateFormat.format(java.util.Date()),
+                                    backendId = bp.id
                                 )
-                                changed = true
-                            }
+                            )
                         }
 
-                        if (changed) {
-                            ProductRepository.saveProducts(products)
-                            currentProductsBinding?.let { applyFiltersAndSort(it) }
+                        products.clear()
+                        products.addAll(newProducts)
+                        ProductRepository.saveProducts(products)
+                        currentProductsBinding?.let { applyFiltersAndSort(it) }
+
+                        if (recipesBindingRef != null && products.isNotEmpty()) {
+                            loadRecipesFromBackend(recipesBindingRef!!)
                         }
                     },
                     onFailure = { error ->
+                        if (error.message == "TOKEN_EXPIRED") {
+                            handleTokenExpired()
+                            return@fold
+                        }
                         android.util.Log.e("SyncProducts", "Failed to load from backend: ${error.message}")
                     }
                 )
@@ -1153,12 +1140,49 @@ class MainActivity : AppCompatActivity() {
         }
         historyBinding.historyRecyclerView.adapter = adapter
         historyBinding.historyRecyclerView.layoutManager = LinearLayoutManager(this)
+
+        historyBinding.toolbarHistory.setNavigationOnClickListener {
+            binding.bottomNavigation.selectedItemId = R.id.nav_overview
+        }
+    }
+
+    private fun loadRecipesFromBackend(recipesBinding: ScreenRecipesBinding) {
+        val token = prefs.getString("user_token", "") ?: ""
+        if (token.isEmpty() || products.isEmpty()) {
+            runOnUiThread {
+                recipesBinding.recipeProgress.visibility = View.GONE
+                recipesBinding.emptyRecipesText.visibility = View.VISIBLE
+                recipesBinding.emptyRecipesText.text = "Добавьте продукты, чтобы увидеть рецепты"
+            }
+            return
+        }
+
+        lifecycleScope.launch {
+            val result = ApiClient.getRecipes(token)
+            runOnUiThread {
+                recipesBinding.recipeProgress.visibility = View.GONE
+                if (result.isSuccess) {
+                    val rawRecipes = result.getOrNull() ?: emptyList()
+                    allRecipes = recalculateMatchPercents(rawRecipes)
+                    if (allRecipes.isEmpty()) {
+                        recipesBinding.emptyRecipesText.visibility = View.VISIBLE
+                        recipesBinding.emptyRecipesText.text = "Рецепты не найдены"
+                    } else {
+                        applyRecipeFilter(recipesBinding)
+                    }
+                } else {
+                    recipesBinding.emptyRecipesText.visibility = View.VISIBLE
+                    recipesBinding.emptyRecipesText.text = "Ошибка загрузки: ${result.exceptionOrNull()?.message}"
+                }
+            }
+        }
     }
 
     private fun showRecipes() {
         val recipesBinding = ScreenRecipesBinding.inflate(layoutInflater, binding.fragmentContainer, false)
         binding.fragmentContainer.removeAllViews()
         binding.fragmentContainer.addView(recipesBinding.root)
+        recipesBindingRef = recipesBinding
 
         recipesBinding.recipesRecyclerView.visibility = View.GONE
         recipesBinding.emptyRecipesText.visibility = View.GONE
@@ -1179,32 +1203,16 @@ class MainActivity : AppCompatActivity() {
             generateAiRecipe(recipesBinding)
         }
 
-        lifecycleScope.launch {
-            val token = prefs.getString("user_token", "") ?: ""
-            if (token.isEmpty() || products.isEmpty()) {
-                runOnUiThread {
-                    recipesBinding.recipeProgress.visibility = View.GONE
-                    recipesBinding.emptyRecipesText.visibility = View.VISIBLE
-                    recipesBinding.emptyRecipesText.text = "Добавьте продукты, чтобы увидеть рецепты"
-                }
-                return@launch
-            }
-
-            val result = ApiClient.getRecipes(token)
-            runOnUiThread {
-                recipesBinding.recipeProgress.visibility = View.GONE
-                if (result.isSuccess) {
-                    val rawRecipes = result.getOrNull() ?: emptyList()
-                    allRecipes = recalculateMatchPercents(rawRecipes)
-                    if (allRecipes.isEmpty()) {
-                        recipesBinding.emptyRecipesText.visibility = View.VISIBLE
-                        recipesBinding.emptyRecipesText.text = "Рецепты не найдены"
-                    } else {
-                        applyRecipeFilter(recipesBinding)
-                    }
-                } else {
-                    recipesBinding.emptyRecipesText.visibility = View.VISIBLE
-                    recipesBinding.emptyRecipesText.text = "Ошибка загрузки: ${result.exceptionOrNull()?.message}"
+        if (products.isNotEmpty()) {
+            loadRecipesFromBackend(recipesBinding)
+        } else {
+            recipesBinding.recipeProgress.visibility = View.GONE
+            recipesBinding.emptyRecipesText.visibility = View.VISIBLE
+            recipesBinding.emptyRecipesText.text = "Добавьте продукты, чтобы увидеть рецепты"
+            lifecycleScope.launch {
+                delay(1000)
+                if (products.isNotEmpty() && recipesBindingRef != null) {
+                    loadRecipesFromBackend(recipesBindingRef!!)
                 }
             }
         }
@@ -1365,9 +1373,11 @@ class MainActivity : AppCompatActivity() {
                     val newRecipes = result.getOrNull() ?: emptyList()
                     if (newRecipes.isNotEmpty()) {
                         val recalculated = recalculateMatchPercents(newRecipes)
-                        allRecipes = recalculated + allRecipes
+                        val existingNames = allRecipes.map { it.name.lowercase() }.toSet()
+                        val uniqueNew = recalculated.filter { it.name.lowercase() !in existingNames }
+                        allRecipes = uniqueNew + allRecipes
                         applyRecipeFilter(recipesBinding)
-                        Toast.makeText(this@MainActivity, "Сгенерировано рецептов: ${recalculated.size}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "Сгенерировано рецептов: ${uniqueNew.size}", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(this@MainActivity, "Рецепты не сгенерированы", Toast.LENGTH_SHORT).show()
                         applyRecipeFilter(recipesBinding)
@@ -1419,9 +1429,9 @@ class MainActivity : AppCompatActivity() {
             products.add(restoredProduct)
             ProductRepository.saveProducts(products)
             logAction(ActionType.ADDED, restoredProduct)
-            syncAddProductToBackend(restoredProduct)
             ActionHistoryRepository.removeEntry(entry.id)
             showHistory()
+            syncAddProductToBackend(restoredProduct)
         } catch (e: Exception) {
             e.printStackTrace()
             Toast.makeText(this, "Ошибка восстановления: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -1459,15 +1469,8 @@ class MainActivity : AppCompatActivity() {
 
         loadUserInfo(settingsBinding)
 
-        val currentTheme = prefs.getString("theme", "system") ?: "system"
-        settingsBinding.currentThemeText.text = when (currentTheme) {
-            "light" -> "Светлая"
-            "dark" -> "Тёмная"
-            else -> "Системная"
-        }
-
-        settingsBinding.themeSelector.setOnClickListener {
-            showThemePicker(settingsBinding.currentThemeText)
+        settingsBinding.profileItem.setOnClickListener {
+            showProfile()
         }
 
         settingsBinding.historyItem.setOnClickListener {
@@ -1488,6 +1491,12 @@ class MainActivity : AppCompatActivity() {
             userId = 0
             userToken = ""
             products.clear()
+
+            ProductRepository.init(this@MainActivity, 0)
+            ActionHistoryRepository.init(this@MainActivity, 0)
+            ActionHistoryRepository.clearHistory()
+            PendingSyncRepository.init(this@MainActivity, 0)
+            PendingSyncRepository.clearQueue()
 
             showLogin()
         }
@@ -1528,6 +1537,10 @@ class MainActivity : AppCompatActivity() {
                         }
                     },
                     onFailure = { error ->
+                        if (error.message == "TOKEN_EXPIRED") {
+                            handleTokenExpired()
+                            return@fold
+                        }
                         if (cachedName.isNullOrEmpty()) {
                             settingsBinding.userNameText.text = "Пользователь"
                         }
@@ -1541,28 +1554,108 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyTheme() {
-        val theme = prefs.getString("theme", "system") ?: "system"
-        when (theme) {
-            "light" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-            "dark" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-            else -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+    private fun showProfile() {
+        val profileBinding = ScreenProfileBinding.inflate(layoutInflater, binding.fragmentContainer, false)
+        binding.fragmentContainer.removeAllViews()
+        binding.fragmentContainer.addView(profileBinding.root)
+
+        val cachedName = prefs.getString("user_name", "") ?: ""
+        val cachedEmail = prefs.getString("user_email", "") ?: ""
+
+        profileBinding.profileName.text = cachedName.ifEmpty { "Пользователь" }
+        profileBinding.profileEmail.text = cachedEmail.ifEmpty { "" }
+
+        val initial = cachedName.firstOrNull()?.uppercase() ?: "?"
+        profileBinding.profileAvatarLetter.text = initial
+
+        profileBinding.rowName.setOnClickListener {
+            showEditNameDialog(profileBinding)
+        }
+
+        profileBinding.rowPassword.setOnClickListener {
+            showChangePasswordDialog()
+        }
+
+        profileBinding.btnChangePhoto.setOnClickListener {
+            Toast.makeText(this, "Загрузка фото пока не поддерживается", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun showThemePicker(currentThemeText: TextView) {
-        val themes = arrayOf("Системная", "Светлая", "Тёмная")
-        val themeValues = arrayOf("system", "light", "dark")
-        val currentTheme = prefs.getString("theme", "system") ?: "system"
-        val currentIndex = themeValues.indexOf(currentTheme)
+    private fun showEditNameDialog(profileBinding: ScreenProfileBinding) {
+        val input = EditText(this).apply {
+            setText(profileBinding.profileName.text)
+            hint = "Введите имя"
+        }
 
         AlertDialog.Builder(this)
-            .setTitle("Выберите тему")
-            .setSingleChoiceItems(themes, currentIndex) { dialog, which ->
-                prefs.edit().putString("theme", themeValues[which]).apply()
-                currentThemeText.text = themes[which]
-                applyTheme()
-                dialog.dismiss()
+            .setTitle("Изменить имя")
+            .setView(input)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val newName = input.text.toString().trim()
+                if (newName.isNotEmpty()) {
+                    profileBinding.profileName.text = newName
+                    prefs.edit().putString("user_name", newName).apply()
+
+                    if (userToken.isNotEmpty()) {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            ApiClient.updateUserName(userToken, newName)
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showChangePasswordDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 0)
+        }
+
+        val oldPasswordInput = EditText(this).apply {
+            hint = "Текущий пароль"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val newPasswordInput = EditText(this).apply {
+            hint = "Новый пароль"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val confirmInput = EditText(this).apply {
+            hint = "Подтвердите пароль"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+
+        layout.addView(oldPasswordInput)
+        layout.addView(newPasswordInput)
+        layout.addView(confirmInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Сменить пароль")
+            .setView(layout)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val oldPass = oldPasswordInput.text.toString().trim()
+                val newPass = newPasswordInput.text.toString().trim()
+                val confirm = confirmInput.text.toString().trim()
+
+                if (oldPass.isEmpty() || newPass.isEmpty() || confirm.isEmpty()) {
+                    Toast.makeText(this, "Заполните все поля", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (newPass != confirm) {
+                    Toast.makeText(this, "Пароли не совпадают", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val result = ApiClient.updateUserPassword(userToken, oldPass, newPass)
+                    runOnUiThread {
+                        result.fold(
+                            onSuccess = { Toast.makeText(this@MainActivity, "Пароль изменён", Toast.LENGTH_SHORT).show() },
+                            onFailure = { error -> Toast.makeText(this@MainActivity, error.message, Toast.LENGTH_SHORT).show() }
+                        )
+                    }
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -1843,66 +1936,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadProductsFromBackend() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val result = com.example.smartfrostapp.network.ApiClient.getItems(userToken)
-            runOnUiThread {
-                result.fold(
-                    onSuccess = { backendProducts ->
-                        products.clear()
-                        if (backendProducts.isNotEmpty()) {
-                            val dateFormat = java.text.SimpleDateFormat("dd.MM.yy", Locale.getDefault())
-                            for (bp in backendProducts) {
-                                if (bp.deleted) continue
-                                val expiryDays = if (bp.expiration != null) {
-                                    com.example.smartfrostapp.utils.calculateDaysRemaining(bp.expiration.replace("-", ".").let {
-                                        val parts = it.split(".")
-                                        if (parts.size == 3) "${parts[2].takeLast(2)}.${parts[1]}.${parts[0].takeLast(2)}" else ""
-                                    })
-                                } else 7
-                                val quantityStr = if (bp.quantity % 1.0 == 0.0) bp.quantity.toInt().toString() else bp.quantity.toString()
-                                products.add(
-                                    Product(
-                                        id = UUID.randomUUID().toString(),
-                                        name = bp.name,
-                                        quantity = "$quantityStr ${bp.unit}",
-                                        category = bp.category ?: "Прочее",
-                                        expiryDays = expiryDays,
-                                        icon = com.example.smartfrostapp.utils.Constants.suggestIcon(bp.name),
-                                        manufactureDate = bp.expiration?.let {
-                                            dateFormat.format(java.text.SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(it) ?: java.util.Date())
-                                        } ?: "",
-                                        expiryDate = bp.expiration?.replace("-", ".")?.let {
-                                            val parts = it.split(".")
-                                            if (parts.size == 3) "${parts[2].takeLast(2)}.${parts[1]}.${parts[0].takeLast(2)}" else ""
-                                        } ?: "",
-                                        addedDate = dateFormat.format(java.util.Date()),
-                                        backendId = bp.id
-                                    )
-                                )
-                            }
-                            ProductRepository.saveProducts(products)
-                        } else {
-                            products.addAll(listOf(
-                                Product("1", "Молоко 3.2%", "1 л", "Молочное", 3, "", manufactureDate = "20.10.23", expiryDate = "27.10.23", addedDate = "20.10.23"),
-                                Product("2", "Куриная грудка", "500 г", "Мясо", 2, "", manufactureDate = "22.10.23", expiryDate = "24.10.23", addedDate = "22.10.23"),
-                                Product("3", "Яблоки", "1.5 кг", "Фрукты", 14, "🍎", manufactureDate = "15.10.23", expiryDate = "29.10.23", addedDate = "15.10.23")
-                            ))
-                            ProductRepository.saveProducts(products)
-                        }
-                        showMain()
-                    },
-                    onFailure = { error ->
-                        Toast.makeText(this@MainActivity, "Ошибка загрузки продуктов: ${error.message}", Toast.LENGTH_SHORT).show()
-                        showMain()
-                    }
-                )
-            }
-        }
-    }
-
     private fun syncAddProductToBackend(product: Product) {
-        if (userToken.isEmpty()) return
+        if (userToken.isEmpty() || !isNetworkAvailable()) {
+            val productJson = JSONObject().apply {
+                put("id", product.id)
+                put("name", product.name)
+                put("quantity", product.quantity)
+                put("category", product.category)
+                put("icon", product.icon)
+                put("expiryDays", product.expiryDays)
+                put("manufactureDate", product.manufactureDate)
+                put("expiryDate", product.expiryDate)
+                put("addedDate", product.addedDate)
+            }.toString()
+            PendingSyncRepository.addAddOperation(productJson)
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val expirationStr = if (product.expiryDate.isNotEmpty()) {
@@ -1925,30 +1974,56 @@ class MainActivity : AppCompatActivity() {
                 val result = com.example.smartfrostapp.network.ApiClient.addItems(userToken, listOf(backendItem))
                 result.fold(
                     onSuccess = {
-                        val backendProducts = com.example.smartfrostapp.network.ApiClient.getItems(userToken).getOrNull()
-                        backendProducts?.let { bpList ->
-                            val latestProduct = bpList.maxByOrNull { it.id }
-                            latestProduct?.let { lp ->
-                                val index = products.indexOfFirst { it.id == product.id }
-                                if (index != -1) {
-                                    products[index] = product.copy(backendId = lp.id)
-                                    ProductRepository.saveProducts(products)
-                                }
-                            }
-                        }
+                        syncProductsFromBackend()
                     },
                     onFailure = { error ->
                         android.util.Log.e("SyncAdd", "Failed: ${error.message}")
+                        val productJson = JSONObject().apply {
+                            put("id", product.id)
+                            put("name", product.name)
+                            put("quantity", product.quantity)
+                            put("category", product.category)
+                            put("icon", product.icon)
+                            put("expiryDays", product.expiryDays)
+                            put("manufactureDate", product.manufactureDate)
+                            put("expiryDate", product.expiryDate)
+                            put("addedDate", product.addedDate)
+                        }.toString()
+                        PendingSyncRepository.addAddOperation(productJson)
                     }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("SyncAdd", "Error: ${e.message}")
+                val productJson = JSONObject().apply {
+                    put("id", product.id)
+                    put("name", product.name)
+                    put("quantity", product.quantity)
+                    put("category", product.category)
+                    put("icon", product.icon)
+                    put("expiryDays", product.expiryDays)
+                    put("manufactureDate", product.manufactureDate)
+                    put("expiryDate", product.expiryDate)
+                    put("addedDate", product.addedDate)
+                }.toString()
+                PendingSyncRepository.addAddOperation(productJson)
             }
         }
     }
 
     private fun syncUpdateProductToBackend(product: Product) {
-        if (userToken.isEmpty() || product.backendId == 0) return
+        if (userToken.isEmpty() || !isNetworkAvailable() || product.backendId == 0) {
+            val changesJson = JSONObject().apply {
+                put("name", product.name)
+                put("quantity", product.quantity)
+                put("category", product.category)
+                put("icon", product.icon)
+                put("expiryDays", product.expiryDays)
+                put("manufactureDate", product.manufactureDate)
+                put("expiryDate", product.expiryDate)
+            }.toString()
+            PendingSyncRepository.addUpdateOperation(product.backendId, changesJson)
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val expirationStr = if (product.expiryDate.isNotEmpty()) {
@@ -1970,25 +2045,149 @@ class MainActivity : AppCompatActivity() {
                 val result = com.example.smartfrostapp.network.ApiClient.updateItems(userToken, listOf(Pair(product.backendId, changes)))
                 result.fold(
                     onSuccess = { android.util.Log.d("SyncUpdate", "Updated: $it") },
-                    onFailure = { error -> android.util.Log.e("SyncUpdate", "Failed: ${error.message}") }
+                    onFailure = { error ->
+                        android.util.Log.e("SyncUpdate", "Failed: ${error.message}")
+                        val changesJson = JSONObject().apply {
+                            put("name", product.name)
+                            put("quantity", product.quantity)
+                            put("category", product.category)
+                            put("icon", product.icon)
+                            put("expiryDays", product.expiryDays)
+                            put("manufactureDate", product.manufactureDate)
+                            put("expiryDate", product.expiryDate)
+                        }.toString()
+                        PendingSyncRepository.addUpdateOperation(product.backendId, changesJson)
+                    }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("SyncUpdate", "Error: ${e.message}")
+                val changesJson = JSONObject().apply {
+                    put("name", product.name)
+                    put("quantity", product.quantity)
+                    put("category", product.category)
+                    put("icon", product.icon)
+                    put("expiryDays", product.expiryDays)
+                    put("manufactureDate", product.manufactureDate)
+                    put("expiryDate", product.expiryDate)
+                }.toString()
+                PendingSyncRepository.addUpdateOperation(product.backendId, changesJson)
             }
         }
     }
 
     private fun syncDeleteProductToBackend(backendId: Int) {
-        if (userToken.isEmpty() || backendId == 0) return
+        if (userToken.isEmpty() || !isNetworkAvailable() || backendId == 0) {
+            PendingSyncRepository.addDeleteOperation(backendId)
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val result = com.example.smartfrostapp.network.ApiClient.deleteItems(userToken, listOf(backendId))
                 result.fold(
                     onSuccess = { android.util.Log.d("SyncDelete", "Deleted: $it") },
-                    onFailure = { error -> android.util.Log.e("SyncDelete", "Failed: ${error.message}") }
+                    onFailure = { error ->
+                        android.util.Log.e("SyncDelete", "Failed: ${error.message}")
+                        PendingSyncRepository.addDeleteOperation(backendId)
+                    }
                 )
             } catch (e: Exception) {
                 android.util.Log.e("SyncDelete", "Error: ${e.message}")
+                PendingSyncRepository.addDeleteOperation(backendId)
+            }
+        }
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun flushPendingSync() {
+        if (userToken.isEmpty() || !isNetworkAvailable() || !PendingSyncRepository.hasPendingOperations()) return
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val queue = PendingSyncRepository.loadQueue()
+            if (queue.length() == 0) return@launch
+
+            val addOperations = mutableListOf<com.example.smartfrostapp.network.ApiClient.BackendProductItem>()
+            val updateOperations = mutableListOf<Pair<Int, Map<String, Any>>>()
+            val deleteIds = mutableListOf<Int>()
+
+            for (i in 0 until queue.length()) {
+                val op = queue.getJSONObject(i)
+                val type = op.optString("type", "")
+                when (type) {
+                    "add" -> {
+                        val productJsonStr = op.optString("product", "")
+                        if (productJsonStr.isEmpty()) continue
+                        val productJson = try { JSONObject(productJsonStr) } catch (e: Exception) { continue }
+                        val expirationStr = productJson.optString("expiryDate", "").let { expDate ->
+                            if (expDate.isNotEmpty()) {
+                                val parts = expDate.split(".")
+                                if (parts.size == 3) "20${parts[2]}-${parts[1]}-${parts[0]}" else null
+                            } else null
+                        }
+                        val qtyStr = productJson.optString("quantity", "1 шт")
+                        val qtyParts = qtyStr.split(" ")
+                        val qtyDouble = qtyParts[0].toDoubleOrNull() ?: 1.0
+                        val unit = if (qtyParts.size > 1) qtyParts[1] else "шт"
+
+                        addOperations.add(
+                            com.example.smartfrostapp.network.ApiClient.BackendProductItem(
+                                name = productJson.optString("name", ""),
+                                quantity = qtyDouble.toString(),
+                                unit = unit,
+                                category = productJson.optString("category", "Прочее"),
+                                expiration = expirationStr
+                            )
+                        )
+                    }
+                    "update" -> {
+                        val backendId = op.optInt("backendId", 0)
+                        val changesJsonStr = op.optString("changes", "")
+                        if (changesJsonStr.isEmpty() || backendId == 0) continue
+                        val changesJson = try { JSONObject(changesJsonStr) } catch (e: Exception) { continue }
+                        val changes = mutableMapOf<String, Any>()
+                        changesJson.keys().forEach { key ->
+                            changes[key] = changesJson.get(key)
+                        }
+                        if (changes.isNotEmpty()) {
+                            updateOperations.add(Pair(backendId, changes))
+                        }
+                    }
+                    "delete" -> {
+                        val backendId = op.optInt("backendId", 0)
+                        if (backendId > 0) {
+                            deleteIds.add(backendId)
+                        }
+                    }
+                }
+            }
+
+            var success = true
+
+            if (addOperations.isNotEmpty()) {
+                val addResult = com.example.smartfrostapp.network.ApiClient.addItems(userToken, addOperations)
+                if (addResult.isFailure) success = false
+            }
+
+            if (updateOperations.isNotEmpty()) {
+                val updateResult = com.example.smartfrostapp.network.ApiClient.updateItems(userToken, updateOperations)
+                if (updateResult.isFailure) success = false
+            }
+
+            if (deleteIds.isNotEmpty()) {
+                val deleteResult = com.example.smartfrostapp.network.ApiClient.deleteItems(userToken, deleteIds)
+                if (deleteResult.isFailure) success = false
+            }
+
+            if (success) {
+                PendingSyncRepository.clearQueue()
+                runOnUiThread {
+                    syncProductsFromBackend()
+                }
             }
         }
     }
@@ -2037,6 +2236,33 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("SAVED_TAB", binding.bottomNavigation.selectedItemId)
+    }
+
+    private fun handleTokenExpired() {
+        runOnUiThread {
+            Toast.makeText(this, "Сессия истекла, войдите снова", Toast.LENGTH_SHORT).show()
+            prefs.edit().apply {
+                putBoolean("is_logged_in", false)
+                putInt("user_id", 0)
+                putString("user_token", "")
+                remove("user_name")
+                remove("user_email")
+                apply()
+            }
+
+            isLoggedIn = false
+            userId = 0
+            userToken = ""
+            products.clear()
+
+            ProductRepository.init(this@MainActivity, 0)
+            ActionHistoryRepository.init(this@MainActivity, 0)
+            ActionHistoryRepository.clearHistory()
+            PendingSyncRepository.init(this@MainActivity, 0)
+            PendingSyncRepository.clearQueue()
+
+            showLogin()
+        }
     }
 
 } // Конец класса MainActivity
