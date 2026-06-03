@@ -39,7 +39,8 @@
         app:borderWidth="0dp"
         app:elevation="6dp"
         app:fabSize="normal"
-        app:tint="@color/white" />
+        app:tint="@color/black"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full"/>
 
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
